@@ -16,6 +16,9 @@ export function HeroSection() {
       </div>
       <div className="absolute bottom-10 left-10 flex flex-col items-center">
         <Heading>Exhibition This way</Heading>
+        <Text lang="en" className="max-w-64 text-center">
+          Scroll down to explore the exhibition from left to right.
+        </Text>
         <ArrowRightIcon className="size-40" />
       </div>
     </div>
