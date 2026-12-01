@@ -9,30 +9,3 @@
 }
 
 @import "tailwindcss";
-
-.scroll-cue::before,
-.scroll-cue::after {
-  content: "";
-  position: absolute;
-  pointer-events: none;
-  z-index: -1;
-}
-
-.scroll-cue::before {
-  inset: -0.25rem -1.25rem -0.375rem;
-  border: solid #2148d8;
-  border-width: 2px 4px 4px 2px;
-  border-radius: 29% 34% 39% 36% / 58% 48% 52% 42%;
-  transform: rotate(-2deg);
-}
-
-.scroll-cue::after {
-  inset: -0.625rem -1.5rem -0.75rem;
-  background:
-    radial-gradient(ellipse 7px 4px at 4% 69%, #ff8a28 90%, transparent),
-    radial-gradient(circle 2px at 1% 77%, #ff8a28 90%, transparent),
-    radial-gradient(ellipse 4px 6px at 10% 84%, #d62c70 90%, transparent),
-    radial-gradient(ellipse 8px 3px at 93% 21%, #078b77 90%, transparent),
-    radial-gradient(circle 2px at 97% 12%, #078b77 90%, transparent),
-    radial-gradient(circle 3px at 99% 31%, #d62c70 90%, transparent);
-}
