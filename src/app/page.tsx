@@ -1,9 +1,4 @@
-import {
-  EpilogueSection,
-  HeroSection,
-  HorizontalScene,
-  ProjectDisplay,
-} from "@/components";
+import { HeroSection, HorizontalScene, ProjectDisplay } from "@/components";
 import { projects } from "@/entities/project";
 
 export default function Home() {
@@ -22,7 +17,6 @@ export default function Home() {
             endedAt={p.endedAt}
           />
         ))}
-        <EpilogueSection />
       </HorizontalScene>
     </main>
   );
