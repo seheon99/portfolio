@@ -1,8 +1,4 @@
-import {
-  HeroSection,
-  HorizontalScene,
-  ProjectDisplay,
-} from "@/components";
+import { HeroSection, HorizontalScene, ProjectDisplay } from "@/components";
 import { projects } from "@/entities/project";
 
 export default function Home() {
