@@ -1,5 +1,4 @@
 import {
-  EpilogueSection,
   HeroSection,
   HorizontalScene,
   ProjectDisplay,
@@ -22,7 +21,6 @@ export default function Home() {
             endedAt={p.endedAt}
           />
         ))}
-        <EpilogueSection />
       </HorizontalScene>
     </main>
   );
