@@ -8,7 +8,8 @@ export function HeroSection() {
       <HeroArt />
       <Heading className="sr-only">Seheon Yu</Heading>
       <Text className="relative ml-auto w-fit max-w-64 bg-stone-200 text-base/6! text-stone-800!">
-        Seheon is frontend engineer, this is exhibition of his works
+        I’m Seheon Yu, an aspiring product engineer. Here’s a selection of my
+        work.
       </Text>
       <div className="absolute bottom-6 left-6 flex max-w-64 flex-col items-start bg-stone-200 sm:bottom-10 sm:left-10">
         <Heading level={2} className="text-stone-950!">
