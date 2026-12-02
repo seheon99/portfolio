@@ -2,12 +2,12 @@
 
 import { useEffect, useRef } from "react";
 
-import { createHeroTypography } from "./hero-typography";
+import { createHeroTypography, selectHeroEffect } from "./hero-typography";
+import { loadOrganicFont } from "./hero-typography/organic";
 
 import type P5 from "p5";
 
 const loopDurationMs = 12_000;
-const pointerReturnDurationMs = 600;
 const fullTurn = Math.PI * 2;
 
 export function HeroArt() {
@@ -15,8 +15,7 @@ export function HeroArt() {
 
   useEffect(() => {
     const host = hostRef.current;
-    const hero = host?.parentElement;
-    if (!host || !hero) return;
+    if (!host) return;
 
     let active = true;
     let sketch: P5 | undefined;
@@ -24,14 +23,10 @@ export function HeroArt() {
     let visibilityObserver: IntersectionObserver | undefined;
     let visible = true;
     let frame: number | undefined;
-    let horizontal = 0;
-    let vertical = 0;
-    let returnStartedAt: number | undefined;
     const motionPreference = window.matchMedia(
       "(prefers-reduced-motion: reduce)"
     );
     const events = new AbortController();
-    const options = { passive: true, signal: events.signal };
 
     function scheduleRedraw() {
       if (!visible || !motionPreference.matches || frame !== undefined) return;
@@ -49,66 +44,27 @@ export function HeroArt() {
       }
     }
 
-    function resetPointer() {
-      horizontal = 0;
-      vertical = 0;
-      returnStartedAt = undefined;
-      scheduleRedraw();
-    }
-
-    function easePointerToRest() {
-      if (motionPreference.matches) {
-        resetPointer();
-      } else {
-        returnStartedAt ??= performance.now();
-      }
-    }
-
-    const movePointer = (event: PointerEvent) => {
-      if (!event.isPrimary) return;
-
-      returnStartedAt = undefined;
-      const bounds = hero.getBoundingClientRect();
-      horizontal = Math.max(
-        -1,
-        Math.min(1, ((event.clientX - bounds.left) / bounds.width) * 2 - 1)
-      );
-      vertical = Math.max(
-        -1,
-        Math.min(1, ((event.clientY - bounds.top) / bounds.height) * 2 - 1)
-      );
-      scheduleRedraw();
-    };
-
-    hero.addEventListener("pointerdown", movePointer, options);
-    hero.addEventListener("pointermove", movePointer, options);
-    hero.addEventListener("pointerleave", easePointerToRest, options);
-    hero.addEventListener("pointercancel", resetPointer, options);
-    window.addEventListener("blur", easePointerToRest, options);
-    hero.addEventListener(
-      "pointerup",
-      (event) => {
-        if (event.isPrimary && event.pointerType !== "mouse") resetPointer();
-      },
-      options
-    );
     motionPreference.addEventListener(
       "change",
-      ({ matches }) => {
+      () => {
         syncLoop();
-        if (matches) {
-          if (returnStartedAt === undefined) {
-            scheduleRedraw();
-          } else {
-            resetPointer();
-          }
-        }
+        scheduleRedraw();
       },
       { signal: events.signal }
     );
 
     void import("p5")
-      .then(({ default: p5 }) => {
+      .then(async ({ default: p5 }) => {
+        if (!active) return;
+
+        const effect = selectHeroEffect(
+          new URLSearchParams(window.location.search).get("art")
+        );
+        if (effect === "organic") {
+          await loadOrganicFont().catch(() => {
+            // The canvas can still measure and render the fallback serif.
+          });
+        }
         if (!active) return;
 
         sketch = new p5((p) => {
@@ -116,13 +72,18 @@ export function HeroArt() {
 
           p.setup = () => {
             p.pixelDensity(Math.min(window.devicePixelRatio, 2));
-            p.createCanvas(host.clientWidth, host.clientHeight);
+            const canvas = p.createCanvas(host.clientWidth, host.clientHeight);
+            // p5 disables touch scrolling on its canvas. Let the host handle gestures.
+            if (effect === "liquid") canvas.elt.style.pointerEvents = "none";
             p.frameRate(30);
             if (motionPreference.matches) p.noLoop();
-            const requestedEffect = new URLSearchParams(
-              window.location.search
-            ).get("art");
-            typography = createHeroTypography(p, requestedEffect);
+            typography = createHeroTypography(
+              p,
+              effect,
+              host,
+              events.signal,
+              scheduleRedraw
+            );
             host.dataset.artEffect = typography.effect;
 
             resizeObserver = new ResizeObserver(() => {
@@ -147,22 +108,7 @@ export function HeroArt() {
             const phase = motionPreference.matches
               ? 0
               : ((p.millis() % loopDurationMs) / loopDurationMs) * fullTurn;
-            const progress =
-              returnStartedAt === undefined
-                ? 0
-                : Math.min(
-                    (performance.now() - returnStartedAt) /
-                      pointerReturnDurationMs,
-                    1
-                  );
-            if (progress === 1) resetPointer();
-
-            const influence = 1 - progress * progress * (3 - 2 * progress);
-            typography.draw(
-              phase,
-              horizontal * influence,
-              vertical * influence
-            );
+            typography.draw(phase, motionPreference.matches);
           };
         }, host);
       })
@@ -184,7 +130,7 @@ export function HeroArt() {
     <div
       ref={hostRef}
       aria-hidden="true"
-      className="pointer-events-none absolute inset-0"
+      className="pointer-events-none absolute inset-0 data-[art-effect=liquid]:pointer-events-auto data-[art-effect=liquid]:touch-pan-y data-[art-effect=liquid]:touch-pinch-zoom"
     />
   );
 }
