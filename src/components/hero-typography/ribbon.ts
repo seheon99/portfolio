@@ -83,6 +83,8 @@ function ribbonMesh(p: P5) {
 
 export function ribbon(p: P5, signal: AbortSignal) {
   const tile = wordTile(p);
+  // p5 does not always release offscreen graphics with the sketch; drop it when the effect is swapped out.
+  signal.addEventListener("abort", () => tile.remove(), { once: true });
   const mesh = ribbonMesh(p);
   const material = p.baseMaterialShader().modify({
     vertexDeclarations,
