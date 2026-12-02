@@ -2,49 +2,13 @@
 
 import { useEffect, useRef } from "react";
 
+import { createHeroTypography } from "./hero-typography";
+
 import type P5 from "p5";
 
-const ribbons = [
-  { color: "#2449e8", angle: -0.65, offset: -0.14 },
-  { color: "#ee4f35", angle: 0.65, offset: 0.14 },
-  { color: "#8a39c9", angle: 1.57, offset: 0 },
-];
-
-function drawArtwork(p: P5, horizontal: number, vertical: number) {
-  p.clear();
-  p.noStroke();
-  p.fill("#c9c3b8");
-  for (let x = 20; x < p.width; x += 24) {
-    for (let y = 20; y < p.height; y += 24) {
-      p.circle(x, y, 2);
-    }
-  }
-
-  const size = Math.min(p.width * 0.76, p.height * 0.62, 560);
-  p.translate(p.width / 2 + horizontal * size * 0.05, p.height * 0.46);
-  p.noFill();
-  p.strokeWeight(Math.max(1, size / 340));
-
-  for (const { color, angle, offset } of ribbons) {
-    p.push();
-    p.translate(size * offset, 0);
-    p.rotate(angle + horizontal * (0.3 + offset));
-    p.stroke(color);
-
-    for (let strand = 0; strand < 16; strand++) {
-      p.beginShape();
-      for (let step = 0; step < 120; step++) {
-        const t = (step / 120) * Math.PI * 2;
-        const wave = Math.cos(t * 3 + strand * 0.18 + vertical * 1.2);
-        const radius = size * (0.31 + strand * 0.008 + wave * 0.09);
-        p.vertex(Math.cos(t) * radius, Math.sin(t) * radius * 0.58);
-      }
-      p.endShape(p.CLOSE);
-    }
-
-    p.pop();
-  }
-}
+const loopDurationMs = 12_000;
+const pointerReturnDurationMs = 600;
+const fullTurn = Math.PI * 2;
 
 export function HeroArt() {
   const hostRef = useRef<HTMLDivElement>(null);
@@ -56,30 +20,54 @@ export function HeroArt() {
 
     let active = true;
     let sketch: P5 | undefined;
-    let observer: ResizeObserver | undefined;
+    let resizeObserver: ResizeObserver | undefined;
+    let visibilityObserver: IntersectionObserver | undefined;
+    let visible = true;
     let frame: number | undefined;
     let horizontal = 0;
     let vertical = 0;
+    let returnStartedAt: number | undefined;
+    const motionPreference = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    );
     const events = new AbortController();
     const options = { passive: true, signal: events.signal };
 
     function scheduleRedraw() {
-      if (frame !== undefined) return;
+      if (!visible || !motionPreference.matches || frame !== undefined) return;
       frame = requestAnimationFrame(() => {
         frame = undefined;
         void sketch?.redraw();
       });
     }
 
+    function syncLoop() {
+      if (visible && !motionPreference.matches) {
+        sketch?.loop();
+      } else {
+        sketch?.noLoop();
+      }
+    }
+
     function resetPointer() {
       horizontal = 0;
       vertical = 0;
+      returnStartedAt = undefined;
       scheduleRedraw();
+    }
+
+    function easePointerToRest() {
+      if (motionPreference.matches) {
+        resetPointer();
+      } else {
+        returnStartedAt ??= performance.now();
+      }
     }
 
     const movePointer = (event: PointerEvent) => {
       if (!event.isPrimary) return;
 
+      returnStartedAt = undefined;
       const bounds = hero.getBoundingClientRect();
       horizontal = Math.max(
         -1,
@@ -94,8 +82,9 @@ export function HeroArt() {
 
     hero.addEventListener("pointerdown", movePointer, options);
     hero.addEventListener("pointermove", movePointer, options);
-    hero.addEventListener("pointerleave", resetPointer, options);
+    hero.addEventListener("pointerleave", easePointerToRest, options);
     hero.addEventListener("pointercancel", resetPointer, options);
+    window.addEventListener("blur", easePointerToRest, options);
     hero.addEventListener(
       "pointerup",
       (event) => {
@@ -103,18 +92,40 @@ export function HeroArt() {
       },
       options
     );
+    motionPreference.addEventListener(
+      "change",
+      ({ matches }) => {
+        syncLoop();
+        if (matches) {
+          if (returnStartedAt === undefined) {
+            scheduleRedraw();
+          } else {
+            resetPointer();
+          }
+        }
+      },
+      { signal: events.signal }
+    );
 
     void import("p5")
       .then(({ default: p5 }) => {
         if (!active) return;
 
         sketch = new p5((p) => {
+          let typography: ReturnType<typeof createHeroTypography>;
+
           p.setup = () => {
             p.pixelDensity(Math.min(window.devicePixelRatio, 2));
             p.createCanvas(host.clientWidth, host.clientHeight);
-            p.noLoop();
+            p.frameRate(30);
+            if (motionPreference.matches) p.noLoop();
+            const requestedEffect = new URLSearchParams(
+              window.location.search
+            ).get("art");
+            typography = createHeroTypography(p, requestedEffect);
+            host.dataset.artEffect = typography.effect;
 
-            observer = new ResizeObserver(() => {
+            resizeObserver = new ResizeObserver(() => {
               if (
                 p.width !== host.clientWidth ||
                 p.height !== host.clientHeight
@@ -122,10 +133,37 @@ export function HeroArt() {
                 p.resizeCanvas(host.clientWidth, host.clientHeight);
               }
             });
-            observer.observe(host);
+            resizeObserver.observe(host);
+
+            visibilityObserver = new IntersectionObserver(([entry]) => {
+              visible = entry.isIntersecting;
+              syncLoop();
+              scheduleRedraw();
+            });
+            visibilityObserver.observe(host);
           };
 
-          p.draw = () => drawArtwork(p, horizontal, vertical);
+          p.draw = () => {
+            const phase = motionPreference.matches
+              ? 0
+              : ((p.millis() % loopDurationMs) / loopDurationMs) * fullTurn;
+            const progress =
+              returnStartedAt === undefined
+                ? 0
+                : Math.min(
+                    (performance.now() - returnStartedAt) /
+                      pointerReturnDurationMs,
+                    1
+                  );
+            if (progress === 1) resetPointer();
+
+            const influence = 1 - progress * progress * (3 - 2 * progress);
+            typography.draw(
+              phase,
+              horizontal * influence,
+              vertical * influence
+            );
+          };
         }, host);
       })
       .catch((error: unknown) => {
@@ -136,7 +174,8 @@ export function HeroArt() {
       active = false;
       events.abort();
       if (frame !== undefined) cancelAnimationFrame(frame);
-      observer?.disconnect();
+      resizeObserver?.disconnect();
+      visibilityObserver?.disconnect();
       sketch?.remove();
     };
   }, []);
