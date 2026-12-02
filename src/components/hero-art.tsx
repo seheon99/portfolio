@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 
 import { createHeroTypography, selectHeroEffect } from "./hero-typography";
 import { loadOrganicFont } from "./hero-typography/organic";
+import { loadPopFonts } from "./hero-typography/pop";
 
 import type P5 from "p5";
 
@@ -58,11 +59,16 @@ export function HeroArt() {
         if (!active) return;
 
         const effect = selectHeroEffect(
-          new URLSearchParams(window.location.search).get("art")
+          new URLSearchParams(window.location.search).get("effect")
         );
         if (effect === "organic") {
           await loadOrganicFont().catch(() => {
             // The canvas can still measure and render the fallback serif.
+          });
+        }
+        if (effect === "pop") {
+          await loadPopFonts().catch(() => {
+            // Falls back to the system font if the display faces fail.
           });
         }
         if (!active) return;
@@ -72,7 +78,11 @@ export function HeroArt() {
 
           p.setup = () => {
             p.pixelDensity(Math.min(window.devicePixelRatio, 2));
-            const canvas = p.createCanvas(host.clientWidth, host.clientHeight);
+            const canvas = p.createCanvas(
+              host.clientWidth,
+              host.clientHeight,
+              effect === "ribbon" || effect === "letters" ? p.WEBGL : p.P2D
+            );
             // p5 disables touch scrolling on its canvas. Let the host handle gestures.
             if (effect === "liquid") canvas.elt.style.pointerEvents = "none";
             p.frameRate(30);

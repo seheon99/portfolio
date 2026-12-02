@@ -1,15 +1,24 @@
-import { ascii } from "./hero-typography/ascii";
-import { contour } from "./hero-typography/contour";
-import { extrusion } from "./hero-typography/extrusion";
+import { letters } from "./hero-typography/letters";
 import { liquid } from "./hero-typography/liquid";
 import { organic } from "./hero-typography/organic";
 import { particle } from "./hero-typography/particle";
+import { pop } from "./hero-typography/pop";
+import { ribbon } from "./hero-typography/ribbon";
+import { textmode } from "./hero-typography/textmode";
 import { wordFont } from "./hero-typography/word-mask";
 
 import type P5 from "p5";
 
-const effects = { organic, particle, liquid, contour, ascii, "3d": extrusion };
-const openingEffects = ["organic", "liquid", "contour"] as const;
+const effects = {
+  organic,
+  particle,
+  liquid,
+  pop,
+  textmode,
+  ribbon,
+  letters,
+};
+const openingEffects = ["organic", "liquid", "pop"] as const;
 const tileWidth = 520;
 const tileHeight = 208;
 const tileDensity = 2;
@@ -32,6 +41,10 @@ export function createHeroTypography(
   if (effect === "liquid") {
     return { effect, draw: liquid(p, host, signal, onInput) };
   }
+  if (effect === "pop") return { effect, draw: pop(p, signal) };
+  if (effect === "ribbon") return { effect, draw: ribbon(p, signal) };
+  if (effect === "textmode") return { effect, draw: textmode(p, signal) };
+  if (effect === "letters") return { effect, draw: letters(p, signal) };
 
   const output = p.drawingContext as CanvasRenderingContext2D;
   const tile = document.createElement("canvas");
