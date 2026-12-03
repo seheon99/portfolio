@@ -50,42 +50,42 @@ export function ArtworkSelector({
         </Headless.TabList>
       </LiquidGlass>
 
-      {/* Mobile: compact navigator */}
-      <LiquidGlass className="flex w-[min(20rem,calc(100vw-3rem))] flex-col items-center gap-1 rounded-full px-2 py-1.5 sm:hidden">
-        <div className="pointer-events-auto flex w-full items-center justify-between">
+      {/* Mobile: compact single-row navigator */}
+      <LiquidGlass className="rounded-full p-1 sm:hidden">
+        <div className="pointer-events-auto flex items-center">
           <NavButton label="Previous artwork" onClick={() => step(-1)}>
             <path d="M12.5 5 7.5 10l5 5" />
           </NavButton>
-          <p className="text-center" aria-live="polite">
-            <span className="block text-sm/5 font-semibold text-stone-950">
-              {heroEffectLabels[value]}
-            </span>
-            <span className="block text-xs/4 text-stone-700 tabular-nums">
-              {pad(index + 1)} / {pad(total)}
-            </span>
-          </p>
+          <div className="flex w-28 flex-col items-center">
+            <p aria-live="polite" className="text-xs/4 text-stone-950">
+              <span className="font-semibold">{heroEffectLabels[value]}</span>{" "}
+              <span className="text-stone-600 tabular-nums">
+                {pad(index + 1)}/{pad(total)}
+              </span>
+            </p>
+            <div className="flex items-center">
+              {heroEffects.map((effect, i) => (
+                <button
+                  key={effect}
+                  type="button"
+                  aria-label={heroEffectLabels[effect]}
+                  aria-current={i === index ? "true" : undefined}
+                  onClick={() => onChange(effect)}
+                  className="grid h-4 w-3.5 place-items-center outline-none focus-visible:rounded-full focus-visible:outline-2 focus-visible:outline-stone-950"
+                >
+                  <span
+                    className={twcn(
+                      "h-1 rounded-full transition-all",
+                      i === index ? "w-2.5 bg-stone-950" : "w-1 bg-stone-500/60"
+                    )}
+                  />
+                </button>
+              ))}
+            </div>
+          </div>
           <NavButton label="Next artwork" onClick={() => step(1)}>
             <path d="M7.5 5l5 5-5 5" />
           </NavButton>
-        </div>
-        <div className="pointer-events-auto flex items-center">
-          {heroEffects.map((effect, i) => (
-            <button
-              key={effect}
-              type="button"
-              aria-label={heroEffectLabels[effect]}
-              aria-current={i === index ? "true" : undefined}
-              onClick={() => onChange(effect)}
-              className="group grid size-6 place-items-center outline-none focus-visible:rounded-full focus-visible:outline-2 focus-visible:outline-stone-950"
-            >
-              <span
-                className={twcn(
-                  "h-1.5 rounded-full transition-all",
-                  i === index ? "w-4 bg-stone-950" : "w-1.5 bg-stone-500/60"
-                )}
-              />
-            </button>
-          ))}
         </div>
       </LiquidGlass>
     </nav>
@@ -106,7 +106,7 @@ function NavButton({
       type="button"
       aria-label={label}
       onClick={onClick}
-      className="grid size-11 place-items-center rounded-full text-stone-800 outline-none hover:bg-white/40 focus-visible:outline-2 focus-visible:outline-stone-950"
+      className="grid size-9 place-items-center rounded-full text-stone-800 outline-none pointer-fine:hover:bg-white/40 focus-visible:outline-2 focus-visible:outline-stone-950"
     >
       <svg
         aria-hidden
@@ -116,7 +116,7 @@ function NavButton({
         strokeWidth="1.75"
         strokeLinecap="round"
         strokeLinejoin="round"
-        className="size-5"
+        className="size-4"
       >
         {children}
       </svg>
