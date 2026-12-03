@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 
-import { createHeroTypography, selectHeroEffect } from "./hero-typography";
+import { createHeroTypography, type HeroEffect } from "./hero-typography";
 import { loadOrganicFont } from "./hero-typography/organic";
 import { loadPopFonts } from "./hero-typography/pop";
 
@@ -11,7 +11,7 @@ import type P5 from "p5";
 const loopDurationMs = 12_000;
 const fullTurn = Math.PI * 2;
 
-export function HeroArt() {
+export function HeroArt({ effect }: { effect: HeroEffect }) {
   const hostRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -58,9 +58,6 @@ export function HeroArt() {
       .then(async ({ default: p5 }) => {
         if (!active) return;
 
-        const effect = selectHeroEffect(
-          new URLSearchParams(window.location.search).get("effect")
-        );
         if (effect === "organic") {
           await loadOrganicFont().catch(() => {
             // The canvas can still measure and render the fallback serif.
@@ -73,6 +70,7 @@ export function HeroArt() {
         }
         if (!active) return;
 
+        host.replaceChildren();
         sketch = new p5((p) => {
           let typography: ReturnType<typeof createHeroTypography>;
 
@@ -133,8 +131,10 @@ export function HeroArt() {
       resizeObserver?.disconnect();
       visibilityObserver?.disconnect();
       sketch?.remove();
+      sketch = undefined;
+      delete host.dataset.artEffect;
     };
-  }, []);
+  }, [effect]);
 
   return (
     <div

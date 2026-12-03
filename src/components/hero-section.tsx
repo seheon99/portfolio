@@ -1,12 +1,12 @@
 import { Heading, Text } from "./base";
-import { HeroArt } from "./hero-art";
+import { HeroExhibit } from "./hero-exhibit";
 import { ArrowRightIcon } from "./icons";
 import { LiquidGlass } from "./liquid-glass";
 
 export function HeroSection() {
   return (
     <div className="relative h-dvh w-screen overflow-clip bg-stone-200 p-6 sm:p-10">
-      <HeroArt />
+      <HeroExhibit />
       <Heading className="sr-only">Seheon Yu</Heading>
       <LiquidGlass className="absolute bottom-6 left-1/2 flex w-[min(20rem,calc(100%-3rem))] -translate-x-1/2 flex-col items-center px-8 py-6 text-center sm:bottom-10">
         <Heading level={2} className="text-stone-950!">

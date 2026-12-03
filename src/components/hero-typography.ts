@@ -18,6 +18,22 @@ const effects = {
   ribbon,
   letters,
 };
+export type HeroEffect = keyof typeof effects;
+export const heroEffects = Object.keys(effects) as HeroEffect[];
+export const heroEffectLabels: Record<HeroEffect, string> = {
+  organic: "Organic",
+  particle: "Particle",
+  liquid: "Liquid",
+  pop: "Pop",
+  textmode: "Textmode",
+  ribbon: "Ribbon",
+  letters: "Letters",
+};
+
+export function isHeroEffect(value: string | null): value is HeroEffect {
+  return heroEffects.some((name) => name === value);
+}
+
 const openingEffects = ["organic", "liquid", "pop"] as const;
 const tileWidth = 520;
 const tileHeight = 208;
@@ -25,15 +41,13 @@ const tileDensity = 2;
 
 export function selectHeroEffect(requestedEffect: string | null) {
   return (
-    (Object.keys(effects) as (keyof typeof effects)[]).find(
-      (name) => name === requestedEffect
-    ) ?? openingEffects[Math.floor(Math.random() * openingEffects.length)]
+    heroEffects.find((name) => name === requestedEffect) ?? openingEffects[Math.floor(Math.random() * openingEffects.length)]
   );
 }
 
 export function createHeroTypography(
   p: P5,
-  effect: keyof typeof effects,
+  effect: HeroEffect,
   host: HTMLElement,
   signal: AbortSignal,
   onInput: () => void
