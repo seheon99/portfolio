@@ -151,6 +151,10 @@ export function createInkFeedback(gl: WebGL2RenderingContext) {
     );
     return { framebuffer, texture };
   });
+  function setRadius(radius: number) {
+    gl.useProgram(simulation);
+    gl.uniform1f(uniforms.radius, radius);
+  }
   let front = 0;
   let initialize = true;
   gl.disable(gl.DITHER);
@@ -200,11 +204,9 @@ export function createInkFeedback(gl: WebGL2RenderingContext) {
     setViewport(width: number, height: number) {
       gl.useProgram(simulation);
       gl.uniform2f(uniforms.viewport, width, height);
-      gl.uniform1f(
-        uniforms.radius,
-        Math.min(170, Math.max(28, Math.min(width, height) * 0.16))
-      );
+      setRadius(Math.min(170, Math.max(28, Math.min(width, height) * 0.16)));
     },
+    setRadius,
     step(step: InkStep) {
       gl.useProgram(simulation);
       gl.uniform4f(uniforms.stroke, step.fromX, step.fromY, step.toX, step.toY);
