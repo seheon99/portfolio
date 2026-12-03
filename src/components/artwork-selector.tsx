@@ -13,6 +13,7 @@ import { LiquidGlass } from "./liquid-glass";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 
+/** Must be rendered inside the `TabGroup` that owns the artwork `TabPanels`. */
 export function ArtworkSelector({
   value,
   onChange,
@@ -31,28 +32,22 @@ export function ArtworkSelector({
     <nav aria-label="Artwork" className={className}>
       {/* Desktop: line tabs */}
       <LiquidGlass className="hidden rounded-full px-3 py-1 sm:block">
-        <Headless.TabGroup
-          selectedIndex={index}
-          onChange={(i) => onChange(heroEffects[i])}
-          manual
-        >
-          <Headless.TabList className="pointer-events-auto flex items-center gap-1">
-            {heroEffects.map((effect) => (
-              <Headless.Tab
-                key={effect}
-                className={twcn(
-                  "relative px-3 py-2.5 text-sm/5 font-medium text-stone-600 outline-none",
-                  "data-hover:text-stone-950 data-selected:text-stone-950",
-                  "after:absolute after:inset-x-3 after:bottom-1 after:h-0.5 after:rounded-full after:bg-transparent after:transition-colors",
-                  "data-selected:after:bg-stone-950",
-                  "data-focus-visible:rounded-full data-focus-visible:outline-2 data-focus-visible:-outline-offset-2 data-focus-visible:outline-stone-950"
-                )}
-              >
-                {heroEffectLabels[effect]}
-              </Headless.Tab>
-            ))}
-          </Headless.TabList>
-        </Headless.TabGroup>
+        <Headless.TabList className="pointer-events-auto flex items-center gap-1">
+          {heroEffects.map((effect) => (
+            <Headless.Tab
+              key={effect}
+              className={twcn(
+                "relative px-3 py-2.5 text-sm/5 font-medium text-stone-600 outline-none",
+                "data-hover:text-stone-950 data-selected:text-stone-950",
+                "after:absolute after:inset-x-3 after:bottom-1 after:h-0.5 after:rounded-full after:bg-transparent after:transition-colors",
+                "data-selected:after:bg-stone-950",
+                "data-focus-visible:rounded-full data-focus-visible:outline-2 data-focus-visible:-outline-offset-2 data-focus-visible:outline-stone-950"
+              )}
+            >
+              {heroEffectLabels[effect]}
+            </Headless.Tab>
+          ))}
+        </Headless.TabList>
       </LiquidGlass>
 
       {/* Mobile: compact navigator */}
