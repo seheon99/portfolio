@@ -106,7 +106,7 @@ function NavButton({
       type="button"
       aria-label={label}
       onClick={onClick}
-      className="grid size-9 place-items-center rounded-full text-stone-800 outline-none pointer-fine:hover:bg-white/40 focus-visible:outline-2 focus-visible:outline-stone-950"
+      className="grid size-9 place-items-center rounded-full text-stone-800 outline-none focus-visible:outline-2 focus-visible:outline-stone-950 pointer-fine:hover:bg-white/40"
     >
       <svg
         aria-hidden
