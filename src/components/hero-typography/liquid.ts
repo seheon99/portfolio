@@ -11,6 +11,92 @@ interface PointerSample {
   time: number;
 }
 
+type InkFeedback = ReturnType<typeof createInkFeedback>;
+
+// Cursive "seheon" drags in x-height units (y up, h ascends to 1.9); each array is one drag.
+// prettier-ignore
+const signature = [
+  [[0.78, 0.85], [0.45, 1], [0.12, 0.82], [0.22, 0.56], [0.62, 0.44], [0.78, 0.2], [0.45, 0], [0.04, 0.16]],
+  [[1.15, 0.5], [1.9, 0.55], [1.82, 0.9], [1.5, 1], [1.16, 0.75], [1.12, 0.28], [1.42, 0], [1.92, 0.15]],
+  [[2.32, 1.9], [2.3, 1], [2.3, 0]],
+  [[2.31, 0.55], [2.6, 0.98], [2.94, 0.8], [2.96, 0]],
+  [[3.25, 0.5], [4, 0.55], [3.92, 0.9], [3.6, 1], [3.26, 0.75], [3.22, 0.28], [3.52, 0], [4.02, 0.15]],
+  [[4.86, 1], [4.46, 0.72], [4.5, 0.18], [4.86, 0], [5.24, 0.24], [5.24, 0.78], [4.86, 1], [4.7, 0.95]],
+  [[5.66, 1.02], [5.66, 0]],
+  [[5.67, 0.58], [5.96, 0.98], [6.3, 0.8], [6.32, 0]],
+];
+const frameMs = 1000 / 60;
+
+function smear(
+  feedback: InkFeedback,
+  { from, to }: { from: PointerSample; to: PointerSample },
+  delta: number,
+  moving: boolean
+) {
+  const dx = moving ? to.x - from.x : 0;
+  const dy = moving ? to.y - from.y : 0;
+  const travel = Math.hypot(dx, dy);
+  const seconds = Math.max(0.008, Math.min(0.1, (to.time - from.time) / 1000));
+  const gain = travel ? Math.min(0.86 / seconds, 1700 / travel) : 0;
+  feedback.step({
+    delta,
+    fromX: from.x,
+    fromY: from.y,
+    toX: to.x,
+    toY: to.y,
+    velocityX: dx * gain,
+    velocityY: dy * gain,
+    diffusion: moving ? 5 : 2,
+  });
+}
+
+// Replays the signature as 60fps pointer drags so the trace is pure liquid displacement.
+function writeSignature(feedback: InkFeedback, width: number, height: number) {
+  // Tall, narrow handwriting so the trace towers over the repeated typography.
+  const unitX = width / 7.2;
+  const unitY = Math.min(unitX * 1.8, (height * 0.8) / 1.9);
+  const left = (width - 6.4 * unitX) / 2;
+  const bottom = (height - 1.9 * unitY) / 2;
+  const speed = unitX * 4.5; // px per second, a brisk mouse signature
+  feedback.setRadius(Math.max(12, Math.min(unitX, unitY) * 0.2));
+  for (const drag of signature) {
+    const points = drag.map(([x, y]) => ({
+      x: left + x * unitX,
+      y: bottom + y * unitY,
+    }));
+    let from: PointerSample = { ...points[0], time: 0 };
+    for (let i = 0; i < points.length - 1; i++) {
+      const [p0, p1, p2, p3] = [
+        points[i - 1] ?? points[i],
+        points[i],
+        points[i + 1],
+        points[i + 2] ?? points[i + 1],
+      ];
+      const frames = Math.ceil(
+        Math.hypot(p2.x - p1.x, p2.y - p1.y) / ((speed * frameMs) / 1000)
+      );
+      for (let frame = 1; frame <= frames; frame++) {
+        // Catmull-Rom keeps the drag curving through the control points.
+        const t = frame / frames;
+        const curve = (a: number, b: number, c: number, d: number) =>
+          0.5 *
+          (2 * b +
+            (c - a) * t +
+            (2 * a - 5 * b + 4 * c - d) * t * t +
+            (3 * b - a - 3 * c + d) * t * t * t);
+        const to = {
+          x: curve(p0.x, p1.x, p2.x, p3.x),
+          y: curve(p0.y, p1.y, p2.y, p3.y),
+          time: from.time + frameMs,
+        };
+        smear(feedback, { from, to }, frameMs / 1000, true);
+        from = to;
+      }
+    }
+  }
+  feedback.setViewport(width, height);
+}
+
 function paintOriginal(
   canvas: HTMLCanvasElement,
   width: number,
@@ -63,7 +149,7 @@ export function liquid(
     depth: false,
   });
 
-  let feedback: ReturnType<typeof createInkFeedback> | undefined;
+  let feedback: InkFeedback | undefined;
   let width = 0;
   let height = 0;
   let previous: PointerSample | undefined;
@@ -166,6 +252,9 @@ export function liquid(
             simulationCanvas.height = original.height;
             feedback = createInkFeedback(gl);
             feedback.seed(original);
+            feedback.setViewport(width, height);
+            writeSignature(feedback, width, height);
+            edited = true;
           }
           // Keep the existing texture and map it to the new viewport.
           feedback.setViewport(width, height);
@@ -204,25 +293,7 @@ export function liquid(
     }
     const spread = !reducedMotion && now < diffuseUntil;
     if (lastStroke && (current || spread)) {
-      const { from, to } = lastStroke;
-      const dx = current ? to.x - from.x : 0;
-      const dy = current ? to.y - from.y : 0;
-      const travel = Math.hypot(dx, dy);
-      const seconds = Math.max(
-        0.008,
-        Math.min(0.1, (to.time - from.time) / 1000)
-      );
-      const gain = travel ? Math.min(0.86 / seconds, 1700 / travel) : 0;
-      feedback.step({
-        delta,
-        fromX: from.x,
-        fromY: from.y,
-        toX: to.x,
-        toY: to.y,
-        velocityX: dx * gain,
-        velocityY: dy * gain,
-        diffusion: current ? 5 : 2,
-      });
+      smear(feedback, lastStroke, delta, !!current);
     } else if (!viewportChanged) {
       return;
     }
