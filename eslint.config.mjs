@@ -1,10 +1,13 @@
 import eslint from "@eslint/js";
-import { defineConfig } from "eslint/config";
+import { defineConfig, globalIgnores } from "eslint/config";
 import importLint from "eslint-plugin-import";
 import tailwind from "eslint-plugin-tailwindcss";
 import { configs as tseslintConfig } from "typescript-eslint";
 
 export default defineConfig([
+  // Static export output is generated, like .next/.
+  globalIgnores(["out/**"]),
+
   // JavaScript
   eslint.configs.recommended,
 
