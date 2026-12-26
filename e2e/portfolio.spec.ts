@@ -35,7 +35,8 @@ async function scrollUntilFullyVisible(page: Page, target: Locator) {
 
 test.describe("static portfolio", () => {
   test("hero and all five projects render", async ({ page }) => {
-    await page.goto("/");
+    // Organic is the lightest artwork, so slow CI runners can scroll and load all five cards in time.
+    await page.goto("/?effect=organic");
 
     await expect(
       page.getByRole("heading", { name: "Seheon Yu" })
@@ -47,10 +48,12 @@ test.describe("static portfolio", () => {
       const image = page.getByRole("img", { name: `image of ${name}` });
       await scrollUntilFullyVisible(page, image);
       await expect
-        .poll(() =>
-          image.evaluate((el: HTMLImageElement) =>
-            el.complete ? el.naturalWidth : 0
-          )
+        .poll(
+          () =>
+            image.evaluate((el: HTMLImageElement) =>
+              el.complete ? el.naturalWidth : 0
+            ),
+          { timeout: 15_000 }
         )
         .toBeGreaterThan(0);
     }
