@@ -1,11 +1,9 @@
 name: Releaser
 
+# Manual only. Pushes to main now deploy to GitHub Pages (see build.yml).
+# This container and SSH path stays as a manual rollback until the follow-up PR removes it.
 on:
-  push:
-    branches: [ "main" ]
-    tags: [ 'v*.*.*' ]
-  pull_request:
-    branches: [ "main" ]
+  workflow_dispatch:
 
 
 jobs:
