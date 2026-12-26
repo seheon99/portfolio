@@ -16,6 +16,7 @@ Requires Node.js 22 and pnpm 10 (the version in `package.json`).
 pnpm install --frozen-lockfile
 pnpm dev                # development server
 pnpm build              # static site in out/
+pnpm exec serve out     # preview the built site at http://localhost:3000 (run pnpm build first)
 pnpm exec playwright install chromium   # once, for the browser test
 pnpm test:e2e           # serves out/ and runs the browser test; run pnpm build first
 ```
@@ -39,7 +40,7 @@ The site is hosted on GitHub Pages. The workflow is `.github/workflows/build.yml
 - The `build` job runs the same steps, then uploads `out/` as a Pages artifact named `github-pages-<run attempt>`.
 - The `deploy` job runs only after `build` succeeds. It deploys that artifact with `actions/deploy-pages` to the `github-pages` environment.
 - Pages write and OIDC permissions are granted only to the `deploy` job.
-- Deployments run one at a time per ref, and an older run cannot deploy after a newer one.
+- Deployments run one at a time, in order. Re-running an older run deploys that older commit, which is how to roll back.
 
 ### Manual runs
 
