@@ -40,7 +40,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build static site
-        run: pnpm run build:static
+        run: pnpm run build
 
       - name: Install Chromium for browser tests
         run: pnpm exec playwright install --with-deps chromium

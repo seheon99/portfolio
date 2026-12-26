@@ -8,54 +8,44 @@
 
 ---
 
-## CI / CD Pipeline
+## Local development
 
-This project uses a GitHub Actions–based CI/CD pipeline designed for **reproducible builds**, **secure artifact delivery**, and **safe production deployment**.
+Requires Node.js 22 and pnpm 10 (the version in `package.json`).
 
+```sh
+pnpm install --frozen-lockfile
+pnpm dev                # development server
+pnpm build              # static site in out/
+pnpm exec playwright install chromium   # once, for the browser test
+pnpm test:e2e           # serves out/ and runs the browser test; run pnpm build first
+```
 
-### Continuous Integration (CI)
+The site is a single statically exported Next.js page. `next.config.mjs` sets `output: "export"` and serves images unoptimized.
 
-Every push, pull request, tag, and scheduled run triggers a Docker build:
+---
 
-* Docker images are built using **Buildx** with GitHub Actions cache enabled.
-* On pull requests, images are **built but not published**, ensuring changes are validated without affecting external systems.
-* Image metadata (tags, labels) is automatically generated using `docker/metadata-action`.
+## CI / CD
 
-This approach allows early detection of build issues while keeping pull requests isolated from the registry and deployment pipeline.
+The site is hosted on GitHub Pages. The workflow is `.github/workflows/build.yml`.
 
+### Pull requests
 
-### Secure Image Publishing
+- The `build` job builds the static site with `pnpm build`, installs Chromium, and runs the browser test in `e2e/`.
+- The job fails if the build or the browser test fails. `build` is the only required check.
+- Nothing is uploaded and nothing is deployed from a pull request.
 
-On non–pull request events (e.g. `main` branch or version tags):
+### Pushes to `main`
 
-* Images are published to **GitHub Container Registry (ghcr.io)**.
-* Each image is **signed with Cosign** using GitHub’s OIDC identity provider.
-* No long-lived secrets are stored; signing uses short-lived, ephemeral certificates.
+- The `build` job runs the same steps, then uploads `out/` as a Pages artifact named `github-pages-<run attempt>`.
+- The `deploy` job runs only after `build` succeeds. It deploys that artifact with `actions/deploy-pages` to the `github-pages` environment.
+- Pages write and OIDC permissions are granted only to the `deploy` job.
+- Deployments run one at a time per ref, and an older run cannot deploy after a newer one.
 
-This ensures that every published container image is verifiable and traceable, following modern **software supply chain security** practices.
+### Manual runs
 
+Run the workflow from the Actions tab with **Run workflow**. A manual run on `main` builds, tests and deploys the same way as a push.
 
-### Digest-Based Deployment
+### Hosting
 
-Instead of deploying by tag, this pipeline deploys **by image digest**:
-
-* The exact image digest produced during CI is passed to the deployment stage.
-* The remote server updates its environment configuration with this digest.
-* Docker Compose then pulls and runs **that exact immutable image**.
-
-This guarantees:
-
-* Full reproducibility
-* Safe rollbacks
-* Zero ambiguity between build and runtime artifacts
-
-
-### Continuous Deployment (CD)
-
-Deployment is performed via SSH to a self-hosted server:
-
-* Only successful, signed builds trigger deployment.
-* The service is updated with `docker compose up -d --no-deps`, minimizing disruption.
-* Pull requests never trigger deployment.
-
-This separation ensures that only validated and trusted artifacts reach production.
+- The custom domain `portfolio.seheon.kr` is set in the repository's Pages settings.
+- HTTPS is enforced.
