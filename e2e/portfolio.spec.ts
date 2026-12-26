@@ -1,0 +1,141 @@
+import { expect, test, type Locator, type Page } from "@playwright/test";
+
+const projectNames = [
+  "Ping Pong",
+  "Dr. Trash",
+  "GiftHub",
+  "F-IT",
+  "Time to Go",
+];
+
+async function scrollUntilFullyVisible(page: Page, target: Locator) {
+  const viewport = page.viewportSize();
+  if (!viewport) throw new Error("The test page has no viewport");
+
+  // The horizontal scroll only moves after hydration, which also selects the opening artwork.
+  await expect(page.getByRole("tab", { selected: true })).toHaveCount(1);
+
+  for (let step = 0; step < 300; step++) {
+    const box = await target.boundingBox();
+    if (box && box.x >= 0 && box.x + box.width <= viewport.width) return;
+    await page.mouse.wheel(0, 100);
+  }
+  throw new Error("The target never scrolled into the exhibition view");
+}
+
+test.describe("static portfolio", () => {
+  test("hero and all five projects render", async ({ page }) => {
+    await page.goto("/");
+
+    await expect(
+      page.getByRole("heading", { name: "Seheon Yu" })
+    ).toBeAttached();
+    await expect(page.getByRole("tab")).toHaveCount(7);
+
+    for (const name of projectNames) {
+      // Project images are lazy-loaded, so each one is scrolled into view before it is checked.
+      const image = page.getByRole("img", { name: `image of ${name}` });
+      await scrollUntilFullyVisible(page, image);
+      await expect
+        .poll(() =>
+          image.evaluate((el: HTMLImageElement) =>
+            el.complete ? el.naturalWidth : 0
+          )
+        )
+        .toBeGreaterThan(0);
+    }
+  });
+
+  test("same-origin assets, fonts and the project data file load from the static output", async ({
+    page,
+    baseURL,
+  }) => {
+    const origin = new URL(baseURL!).origin;
+    const failures: string[] = [];
+
+    page.on("response", (response) => {
+      if (
+        new URL(response.url()).origin === origin &&
+        response.status() >= 400
+      ) {
+        failures.push(`${response.status()} ${response.url()}`);
+      }
+    });
+    page.on("requestfailed", (request) => {
+      if (new URL(request.url()).origin === origin) {
+        failures.push(`failed ${request.url()}`);
+      }
+    });
+    page.on("pageerror", (error) =>
+      failures.push(`page error: ${error.message}`)
+    );
+    page.on("console", (message) => {
+      if (message.type() !== "error") return;
+      const source = message.location().url;
+      // Third-party resources (for example the Pretendard CSS CDN) are outside this check.
+      if (!source || new URL(source, origin).origin === origin) {
+        failures.push(`console error: ${message.text()}`);
+      }
+    });
+
+    await page.goto("/?effect=letters");
+    await page.waitForLoadState("networkidle");
+
+    const fontRequests = await page.evaluate(() =>
+      performance
+        .getEntriesByType("resource")
+        .map((entry) => entry.name)
+        .filter((name) => name.includes("/fonts/"))
+    );
+    expect(fontRequests.length).toBeGreaterThan(0);
+
+    const data = await page.request.get("/raw.json");
+    expect(data.status()).toBe(200);
+    expect(await data.json()).toHaveLength(projectNames.length);
+
+    expect(failures).toEqual([]);
+  });
+
+  test("a project's detail dialog opens and closes", async ({ page }) => {
+    await page.goto("/");
+
+    await scrollUntilFullyVisible(
+      page,
+      page.getByRole("button", { name: /핑퐁/ })
+    );
+    await page.getByRole("button", { name: /핑퐁/ }).click();
+
+    const dialog = page.getByRole("dialog");
+    await expect(
+      dialog.getByRole("heading", { name: "핑퐁", exact: true })
+    ).toBeVisible();
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+  });
+
+  test("a valid ?effect= link selects that artwork", async ({ page }) => {
+    // Letters is not one of the random opening artworks, so this proves the URL chose it.
+    await page.goto("/?effect=letters");
+
+    await expect(
+      page.getByRole("tab", { name: "Letters", exact: true })
+    ).toHaveAttribute("aria-selected", "true");
+    await expect(
+      page.getByText("Letters typography artwork", { exact: true })
+    ).toHaveCount(1);
+  });
+
+  test("an invalid ?effect= value falls back to one opening artwork", async ({
+    page,
+  }) => {
+    await page.goto("/?effect=not-an-artwork");
+
+    const selected = page.getByRole("tab", { selected: true });
+    await expect(selected).toHaveCount(1);
+    await expect(selected).toHaveText(/^(Organic|Liquid|Pop)$/);
+    await expect(
+      page.getByText(/^(Organic|Liquid|Pop) typography artwork$/)
+    ).toHaveCount(1);
+  });
+});
