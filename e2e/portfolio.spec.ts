@@ -8,6 +8,16 @@ const projectNames = [
   "Time to Go",
 ];
 
+// Every custom font file in public/fonts, grouped by the artwork that loads it.
+const artworkFonts = [
+  { effect: "organic", fonts: ["cormorant-garamond-light-seheon.woff2"] },
+  {
+    effect: "pop",
+    fonts: ["bagel-fat-one-seheon.ttf", "dynapuff-bold-seheon.ttf"],
+  },
+  { effect: "letters", fonts: ["bagel-fat-one-seheon.ttf"] },
+];
+
 async function scrollUntilFullyVisible(page: Page, target: Locator) {
   const viewport = page.viewportSize();
   if (!viewport) throw new Error("The test page has no viewport");
@@ -46,18 +56,21 @@ test.describe("static portfolio", () => {
     }
   });
 
-  test("same-origin assets, fonts and the project data file load from the static output", async ({
+  test("same-origin assets, all three fonts and the project data file load from the static output", async ({
     page,
     baseURL,
   }) => {
     const origin = new URL(baseURL!).origin;
     const failures: string[] = [];
+    let fontResponses: { path: string; status: number }[] = [];
 
     page.on("response", (response) => {
-      if (
-        new URL(response.url()).origin === origin &&
-        response.status() >= 400
-      ) {
+      const url = new URL(response.url());
+      if (url.origin !== origin) return;
+      if (url.pathname.startsWith("/fonts/")) {
+        fontResponses.push({ path: url.pathname, status: response.status() });
+      }
+      if (response.status() >= 400) {
         failures.push(`${response.status()} ${response.url()}`);
       }
     });
@@ -78,16 +91,19 @@ test.describe("static portfolio", () => {
       }
     });
 
-    await page.goto("/?effect=letters");
-    await page.waitForLoadState("networkidle");
+    // Each artwork loads its own fonts, so every artwork that uses a custom font is visited.
+    for (const { effect, fonts } of artworkFonts) {
+      fontResponses = [];
+      await page.goto(`/?effect=${effect}`);
+      await page.waitForLoadState("networkidle");
 
-    const fontRequests = await page.evaluate(() =>
-      performance
-        .getEntriesByType("resource")
-        .map((entry) => entry.name)
-        .filter((name) => name.includes("/fonts/"))
-    );
-    expect(fontRequests.length).toBeGreaterThan(0);
+      for (const font of fonts) {
+        expect(
+          fontResponses,
+          `${effect} artwork should load /fonts/${font}`
+        ).toContainEqual({ path: `/fonts/${font}`, status: 200 });
+      }
+    }
 
     const data = await page.request.get("/raw.json");
     expect(data.status()).toBe(200);
@@ -111,7 +127,8 @@ test.describe("static portfolio", () => {
     ).toBeVisible();
 
     await page.keyboard.press("Escape");
-    await expect(dialog).toBeHidden();
+    // The dialog is removed from the DOM when closed. A hidden-but-present dialog would not count as closed.
+    await expect(dialog).toHaveCount(0);
   });
 
   test("a valid ?effect= link selects that artwork", async ({ page }) => {
