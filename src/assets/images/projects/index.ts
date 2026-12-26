@@ -5,7 +5,7 @@ import GiftHubImage from "./gifthub.png";
 import MiniRtIcon from "./minirt-icon.png";
 import PhilosophersIcon from "./philosophers-icon.png";
 import TimeToGoIcon from "./timetogo-icon.svg";
-import TranscendenceIcon from "./transcendence-icon.png";
+import TranscendenceIcon from "./transcendence-icon.webp";
 import WebservIcon from "./webserv-icon.png";
 
 export {
