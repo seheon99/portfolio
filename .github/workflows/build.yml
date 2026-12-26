@@ -10,10 +10,18 @@ on:
 permissions:
   contents: read
 
+# One deployment at a time per ref. A newer run waits for an older run to finish, so an older commit
+# cannot deploy after a newer one.
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   # Required check on pull requests. It builds the static site and runs the browser test.
   build:
     runs-on: ubuntu-latest
+    outputs:
+      artifact_name: ${{ steps.artifact.outputs.name }}
 
     steps:
       - name: Checkout repository
@@ -40,10 +48,16 @@ jobs:
       - name: Run browser tests
         run: pnpm run test:e2e
 
+      # The name includes the run attempt, so a re-run never creates a second artifact with the same name.
+      - name: Name Pages artifact
+        id: artifact
+        run: echo "name=github-pages-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+
       - name: Upload Pages artifact
         if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v5
         with:
+          name: ${{ steps.artifact.outputs.name }}
           path: out
 
   # Runs only for pushes or manual runs on main, and deploys the artifact that build just tested.
@@ -57,10 +71,9 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-    concurrency:
-      group: pages
-      cancel-in-progress: false
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v5
+        with:
+          artifact_name: ${{ needs.build.outputs.artifact_name }}
