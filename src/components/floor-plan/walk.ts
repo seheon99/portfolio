@@ -68,9 +68,7 @@ export function canStand(plan: FloorPlan, at: Point) {
       ...plan.walls,
       plan.exit.drawing,
       ...places(plan).map((p) => p.drawing),
-    ].every(
-      (solid) => distanceTo(solid, at) >= VISITOR_RADIUS
-    )
+    ].every((solid) => distanceTo(solid, at) >= VISITOR_RADIUS)
   );
 }
 

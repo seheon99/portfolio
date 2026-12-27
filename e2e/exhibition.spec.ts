@@ -948,6 +948,37 @@ test.describe("leaving the exhibition", () => {
     await page.goto("/exhibition/exit");
     await expect(page.getByText(nothingSeen)).toBeVisible();
   });
+
+  test.describe("on a phone", () => {
+    test.use(phone);
+
+    test("a tap on the exit leads to the closing page", async ({ page }) => {
+      await page.goto("/exhibition");
+      await expect(currentRoom(page)).toHaveText("입구");
+
+      // From the entrance the exit sits below the bottom sheet, so a tap on the floor of its room
+      // comes first. There the exit's drawing is in view.
+      await expect(async () => {
+        await page.touchscreen.tap(150, 690);
+        await expect(currentRoom(page)).toHaveText("나가는 길", {
+          timeout: 1_000,
+        });
+      }).toPass({ timeout: 15_000 });
+
+      await expect(async () => {
+        const drawing = (await exitDrawing(page).boundingBox())!;
+        await page.touchscreen.tap(
+          drawing.x + drawing.width / 2,
+          drawing.y + drawing.height / 2
+        );
+        await expect(exitPrompt(page)).toBeVisible({ timeout: 500 });
+      }).toPass({ timeout: 15_000 });
+      await exitPrompt(page).tap();
+
+      await expect(page).toHaveURL("/exhibition/exit");
+      await expect(page.getByText(farewell)).toBeVisible();
+    });
+  });
 });
 
 test.describe("the direct list", () => {
