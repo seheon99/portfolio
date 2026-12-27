@@ -4,7 +4,7 @@ import { animate } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 
-import type { FloorPlan as Plan } from "@/entities/floor-plan";
+import type { FloorPlan as Plan, Point } from "@/entities/floor-plan";
 import { workPath, type Work } from "@/entities/work";
 
 import {
@@ -12,21 +12,33 @@ import {
   cameraOn,
   clamp,
   interpolate,
+  toPlan,
   toView,
   viewBoxOf,
   type Camera,
 } from "./camera";
+import { trackDrag } from "./drag";
 import { PlanDrawing, SHEET_MARGIN } from "./plan-drawing";
+import { Burst, pop } from "./pop";
 import { Prompt } from "./prompt";
 import { TitleBlock } from "./title-block";
 import { recallPosition, rememberPosition } from "./visit";
 import { Visitor } from "./visitor";
-import { headingOf, isWalkingKey, roomAt, walk, workPlaceNear } from "./walk";
+import {
+  headingOf,
+  isWalkingKey,
+  nearestFloor,
+  roomAt,
+  walk,
+  workPlaceNear,
+} from "./walk";
 
 export { Arrival } from "./arrival";
 
 /** The brand's bold motion. */
 const approachMotion = { duration: 0.36, ease: [0.7, 0, 0.2, 1] as const };
+
+const angleTo = ({ x, y }: Point) => (Math.atan2(y, x) * 180) / Math.PI;
 
 /** Walking, walls, the view and what is near the visitor. Pages only hand it the plan and the Works. */
 export function FloorPlan({
@@ -37,8 +49,10 @@ export function FloorPlan({
   works: readonly Work[];
 }) {
   const helpId = useId();
+  const areaRef = useRef<HTMLDivElement>(null);
   const drawingRef = useRef<SVGSVGElement>(null);
   const visitorRef = useRef<SVGGElement>(null);
+  const burstRef = useRef<SVGGElement>(null);
   const promptRef = useRef<HTMLDivElement>(null);
   const approachRef = useRef<() => void>(undefined);
   const router = useRouter();
@@ -52,6 +66,7 @@ export function FloorPlan({
     const promptBox = promptRef.current!;
     const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
     const heldKeys = new Set<string>();
+    const drag = trackDrag(areaRef.current!);
     let position = recallPosition(plan);
     let angle = 0;
     let camera: Camera | undefined;
@@ -72,10 +87,10 @@ export function FloorPlan({
       lastTime = time;
       if (leaving) return;
 
-      const heading = headingOf(heldKeys);
+      const heading = drag.heading() ?? headingOf(heldKeys);
       if (heading.x || heading.y) {
         position = walk(plan, position, heading, seconds);
-        angle = (Math.atan2(heading.y, heading.x) * 180) / Math.PI;
+        angle = angleTo(heading);
       }
       setRoom(roomAt(plan, position));
       setNearbyId(workPlaceNear(plan, position)?.workId);
@@ -122,6 +137,35 @@ export function FloorPlan({
       });
     };
 
+    // A click, not a pointerup: otherwise the prompt can appear under the finger in time to receive the click.
+    function onClick(event: MouseEvent) {
+      if (!camera || leaving) return;
+      const pressedWork = (event.target as Element).closest<SVGElement>(
+        "[data-work]"
+      );
+      const place = plan.workPlaces.find(
+        ({ workId }) => workId === pressedWork?.dataset.work
+      );
+      const from = position;
+      if (place) {
+        position = place.front;
+        angle = angleTo({
+          x: place.drawing.x + place.drawing.width / 2 - position.x,
+          y: place.drawing.y + place.drawing.height / 2 - position.y,
+        });
+      } else {
+        const { left, top } = drawing.getBoundingClientRect();
+        const pressed = { x: event.clientX - left, y: event.clientY - top };
+        position = nearestFloor(plan, toPlan(camera, viewSize(), pressed));
+      }
+      if (reducedMotion.matches) return;
+      pop(
+        burstRef.current!,
+        visitorRef.current!.firstElementChild as SVGGElement,
+        from
+      );
+    }
+
     function onKeyDown(event: KeyboardEvent) {
       // macOS sends no keyup while Command is held, so a shortcut also ends the walk.
       if (event.ctrlKey || event.metaKey || event.altKey) return stop();
@@ -137,7 +181,10 @@ export function FloorPlan({
       heldKeys.add(event.code);
     }
     const onKeyUp = (event: KeyboardEvent) => heldKeys.delete(event.code);
-    const stop = () => heldKeys.clear();
+    const stop = () => {
+      heldKeys.clear();
+      drag.end();
+    };
     // The browser can bring this page back as it was left, in the middle of an approach.
     const resume = (event: PageTransitionEvent) => {
       if (!event.persisted) return;
@@ -147,6 +194,7 @@ export function FloorPlan({
     };
     const remember = () => rememberPosition(position);
 
+    drawing.addEventListener("click", onClick);
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", stop);
@@ -155,6 +203,8 @@ export function FloorPlan({
     return () => {
       cancelAnimationFrame(frame);
       approach?.stop();
+      drag.dispose();
+      drawing.removeEventListener("click", onClick);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", stop);
@@ -164,9 +214,11 @@ export function FloorPlan({
     };
   }, [plan, router]);
 
+  // No scrolling or zooming by touch, also from the title block: a zoomed page could not be zoomed out on the plan.
   return (
-    <div className="grid h-dvh grid-rows-[minmax(0,1fr)_auto] overflow-clip bg-sheet">
+    <div className="grid h-dvh touch-none grid-rows-[minmax(0,1fr)_auto] overflow-clip bg-sheet">
       <div
+        ref={areaRef}
         tabIndex={0}
         role="application"
         aria-label="전시장"
@@ -177,9 +229,10 @@ export function FloorPlan({
         <svg
           ref={drawingRef}
           viewBox={`${-SHEET_MARGIN} ${-SHEET_MARGIN} ${plan.width + 2 * SHEET_MARGIN} ${plan.height + 2 * SHEET_MARGIN}`}
-          className="absolute size-full"
+          className="absolute size-full cursor-crosshair select-none"
         >
           <PlanDrawing plan={plan} works={works} />
+          <Burst ref={burstRef} />
           <g
             ref={visitorRef}
             transform={`translate(${plan.entrance.x} ${plan.entrance.y})`}

@@ -78,7 +78,12 @@ export const PlanDrawing = memo(function PlanDrawing({
         const work = works.find((w) => w.id === workId);
         if (!work) return null;
         return (
-          <g key={workId}>
+          <g
+            key={workId}
+            data-work={workId}
+            pointerEvents="all"
+            className="cursor-pointer"
+          >
             <svg {...drawing}>
               <SampleDrawing title={work.title.ko} />
             </svg>

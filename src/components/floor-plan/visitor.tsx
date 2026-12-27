@@ -2,6 +2,8 @@
 export function Visitor() {
   return (
     <g
+      role="img"
+      aria-label="관람객"
       className="fill-visitor stroke-line"
       strokeWidth="2"
       strokeLinejoin="round"
