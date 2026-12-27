@@ -3,7 +3,7 @@
 import { useEffect } from "react";
 
 import type { FloorPlan } from "@/entities/floor-plan";
-import type { Work } from "@/entities/work";
+import type { Topic } from "@/entities/work";
 
 import { hasRememberedPosition, rememberPosition } from "./visit";
 
@@ -16,7 +16,7 @@ export function Arrival({
   workId,
 }: {
   plan: FloorPlan;
-  workId: Work["id"];
+  workId: Topic["id"];
 }) {
   useEffect(() => {
     if (handled) return;

@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 
+import { DirectList } from "@/components/direct-list";
 import { FloorPlan } from "@/components/floor-plan";
 import { floorPlan } from "@/entities/floor-plan";
-import { works } from "@/entities/work";
+import { topics } from "@/entities/work";
 
 export const metadata: Metadata = {
   title: "전시장 평면도 | Seheon Yu Portfolio",
@@ -11,8 +12,9 @@ export const metadata: Metadata = {
 
 export default function ExhibitionPage() {
   return (
-    <main>
-      <FloorPlan plan={floorPlan} works={works} />
+    <main className="relative grid h-dvh grid-rows-[minmax(0,1fr)] bg-sheet md:grid-cols-[minmax(0,1fr)_13rem]">
+      <FloorPlan plan={floorPlan} topics={topics} />
+      <DirectList />
     </main>
   );
 }
