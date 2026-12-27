@@ -66,5 +66,15 @@ export const toView = (
   y: (point.y - y) * zoom + view.height / 2,
 });
 
+/** The point of the plan that appears at a point in the view, given in pixels. */
+export const toPlan = (
+  { x, y, zoom }: Camera,
+  view: ViewSize,
+  point: Point
+): Point => ({
+  x: (point.x - view.width / 2) / zoom + x,
+  y: (point.y - view.height / 2) / zoom + y,
+});
+
 export const clamp = (value: number, low: number, high: number) =>
   Math.max(low, Math.min(high, value));

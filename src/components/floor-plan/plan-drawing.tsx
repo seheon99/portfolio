@@ -80,7 +80,13 @@ export const PlanDrawing = memo(function PlanDrawing({
         const topic = topics.find((t) => t.id === workId);
         if (!topic) return null;
         return (
-          <g key={workId} data-accent={topic.accent}>
+          <g
+            key={workId}
+            data-accent={topic.accent}
+            data-work={workId}
+            pointerEvents="all"
+            className="cursor-pointer"
+          >
             {topic.accent && (
               <rect
                 x={drawing.x - 14}

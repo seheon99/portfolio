@@ -21,7 +21,7 @@ export function DirectList() {
       <button
         type="button"
         popoverTarget={LIST_ID}
-        className="absolute top-3 right-3 min-h-11 border-2 border-line bg-sheet px-4 text-sm font-extrabold text-content focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent md:hidden"
+        className="absolute top-3 right-3 min-h-11 touch-none border-2 border-line bg-sheet px-4 text-sm font-extrabold text-content focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent md:hidden"
       >
         작품 목록
       </button>
@@ -29,7 +29,7 @@ export function DirectList() {
         id={LIST_ID}
         popover="auto"
         className={twcn(
-          "inset-auto top-16 right-3 max-h-[calc(100dvh-5rem)] w-64 overflow-y-auto border-2 border-line",
+          "inset-auto top-16 right-3 max-h-[calc(100dvh-5rem)] w-64 touch-pan-y overflow-y-auto border-2 border-line",
           "motion-safe:transition-opacity motion-safe:duration-160 motion-safe:starting:open:opacity-0",
           // If the screen turns wide while the list is open, the offsets keep it in the same place until it closes.
           "md:static md:inset-y-0 md:right-0 md:block md:h-dvh md:max-h-none md:w-52 md:border-0 md:border-l-2"
