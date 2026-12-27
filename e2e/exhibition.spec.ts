@@ -189,23 +189,25 @@ test.describe("visiting a Work", () => {
 
   /** How many times larger the Work's drawing gets on screen before its page opens. */
   async function growthOnApproach(page: Page) {
-    const growth = page
+    // Waits until measuring has begun: without an approach, the drawing is gone right after the key press.
+    const measurement = await page
       .getByRole("img", { name: /스톡스푼/ })
-      .evaluate((drawing) => {
+      .evaluateHandle((drawing) => {
         const width = () => drawing.getBoundingClientRect().width;
         const start = width();
         let largest = start;
-        return new Promise<number>((resolve) => {
+        const growth = new Promise<number>((resolve) => {
           requestAnimationFrame(function measure() {
             if (!drawing.isConnected) return resolve(largest / start);
             largest = Math.max(largest, width());
             requestAnimationFrame(measure);
           });
         });
+        return { growth };
       });
     await page.keyboard.press("Enter");
     await expectWorkPage(page);
-    return growth;
+    return measurement.evaluate(({ growth }) => growth);
   }
 
   test("the view moves towards the Work before its page opens", async ({
