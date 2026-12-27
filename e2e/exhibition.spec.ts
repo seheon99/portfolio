@@ -246,6 +246,114 @@ test.describe("visiting a Work", () => {
   });
 });
 
+/** The invitation that appears near an Exhibit. */
+const exhibitPrompt = (page: Page, exhibit: string) =>
+  page.getByRole("button", { name: `${exhibit} 보기`, exact: true });
+
+const card = (page: Page, exhibit: string) =>
+  page.getByRole("dialog", { name: exhibit });
+
+test.describe("looking at an Exhibit", () => {
+  /** The team stands south-west of the Work. */
+  async function walkToTeam(page: Page) {
+    await page.goto("/exhibition");
+    await walkToWork(page);
+    await expect(async () => {
+      for (const key of ["s", "a"]) await page.keyboard.down(key);
+      await expect(exhibitPrompt(page, "팀")).toBeVisible({ timeout: 100 });
+    }).toPass({ timeout: 15_000 });
+    for (const key of ["s", "a"]) await page.keyboard.up(key);
+  }
+
+  for (const key of ["Enter", "NumpadEnter", "e"]) {
+    test(`${key} opens the card of the Exhibit nearby and Escape closes it`, async ({
+      page,
+    }) => {
+      await walkToTeam(page);
+      await page.keyboard.press(key);
+
+      await expect(card(page, "팀")).toBeVisible();
+      await expect(card(page, "팀")).toContainText("견본");
+      await expect(page).toHaveURL("/exhibition");
+
+      await page.keyboard.press("Escape");
+
+      await expect(card(page, "팀")).toBeHidden();
+      await expect(currentRoom(page)).toHaveText("스톡스푼 전시실");
+      await expect(exhibitPrompt(page, "팀")).toBeVisible();
+    });
+  }
+
+  test("walking away closes the card", async ({ page }) => {
+    await walkToTeam(page);
+    await page.keyboard.press("Enter");
+    await expect(card(page, "팀")).toBeVisible();
+
+    await walkFor(page, 1000, "w");
+
+    await expect(card(page, "팀")).toBeHidden();
+  });
+
+  test("the nearest gets the prompt when a Work and an Exhibit are both near", async ({
+    page,
+  }) => {
+    await page.goto("/exhibition");
+    await walkToWork(page);
+
+    // The way between the Work and the technology panel ends in a corner beside the panel.
+    await walkFor(page, 2500, "w", "d");
+
+    await expect(exhibitPrompt(page, "기술")).toBeVisible();
+    await expect(prompt(page)).toHaveCount(0);
+  });
+
+  for (const exhibit of ["팀", "역할", "기술"]) {
+    test(`the keyboard opens and closes the ${exhibit} card without walking`, async ({
+      page,
+    }) => {
+      await page.goto("/exhibition");
+      const control = page.getByRole("button", { name: `스톡스푼 ${exhibit}` });
+      await expect(async () => {
+        await page.keyboard.press("Tab");
+        await expect(control).toBeFocused({ timeout: 100 });
+      }).toPass();
+      await page.keyboard.press("Enter");
+      await expect(card(page, exhibit)).toBeFocused();
+
+      await page.keyboard.press("Escape");
+      await expect(card(page, exhibit)).toBeHidden();
+      await expect(control).toBeFocused();
+
+      await page.keyboard.press("Enter");
+      await page.keyboard.press("Tab");
+      await expect(
+        card(page, exhibit).getByRole("button", { name: "닫기" })
+      ).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(card(page, exhibit)).toBeHidden();
+      await expect(control).toBeFocused();
+      await expect(currentRoom(page)).toHaveText("입구");
+    });
+  }
+
+  test.describe("on a phone", () => {
+    test.use(phone);
+
+    test("taps open and close a card that fits the screen", async ({
+      page,
+    }) => {
+      await walkToTeam(page);
+      await exhibitPrompt(page, "팀").tap();
+      await expect(card(page, "팀")).toBeInViewport({ ratio: 1 });
+
+      await card(page, "팀").getByRole("button", { name: "닫기" }).tap();
+
+      await expect(card(page, "팀")).toBeHidden();
+      await expect(exhibitPrompt(page, "팀")).toBeVisible();
+    });
+  });
+});
+
 test.describe("addresses", () => {
   // Without scripts, only what was prerendered is there.
   test.use({ javaScriptEnabled: false });

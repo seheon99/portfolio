@@ -1,7 +1,7 @@
 import { memo } from "react";
 
 import { METRE, type FloorPlan } from "@/entities/floor-plan";
-import type { Work } from "@/entities/work";
+import type { Exhibit, Work } from "@/entities/work";
 
 import { SampleDrawing } from "../sample-drawing";
 
@@ -12,11 +12,14 @@ export const SHEET_MARGIN = 100;
 export const PlanDrawing = memo(function PlanDrawing({
   plan,
   works,
+  exhibits,
 }: {
   plan: FloorPlan;
   works: readonly Work[];
+  exhibits: readonly Exhibit[];
 }) {
-  const { width, height, entrance, rooms, walls, workPlaces } = plan;
+  const { width, height, entrance, rooms, walls, workPlaces, exhibitPlaces } =
+    plan;
   const columns = edges(rooms.flatMap((r) => [r.x, r.x + r.width]));
   const rows = edges(rooms.flatMap((r) => [r.y, r.y + r.height]));
 
@@ -72,6 +75,33 @@ export const PlanDrawing = memo(function PlanDrawing({
             {room.name}
           </text>
         ))}
+
+        {/* A panel, drawn as an outline with its face inside */}
+        {exhibitPlaces.map(({ exhibitId, drawing }) => {
+          const exhibit = exhibits.find((e) => e.id === exhibitId);
+          if (!exhibit) return null;
+          const { x, y, width, height } = drawing;
+          return (
+            <g key={exhibitId}>
+              <rect {...drawing} className="fill-sheet" strokeWidth="1.6" />
+              <rect
+                x={x + 5}
+                y={y + 5}
+                width={width - 10}
+                height={height - 10}
+                strokeWidth="0.6"
+              />
+              <text
+                x={x + width / 2}
+                y={y + height / 2 + 5}
+                textAnchor="middle"
+                className="fill-content stroke-none text-[15px] font-bold"
+              >
+                {exhibit.name.ko}
+              </text>
+            </g>
+          );
+        })}
       </g>
 
       {workPlaces.map(({ workId, drawing }) => {

@@ -2,10 +2,16 @@
 
 import { animate } from "motion/react";
 import { useRouter } from "next/navigation";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import type { FloorPlan as Plan } from "@/entities/floor-plan";
-import { workPath, type Work } from "@/entities/work";
+import type {
+  ExhibitPlace,
+  Point,
+  FloorPlan as Plan,
+  WorkPlace,
+} from "@/entities/floor-plan";
+import { workPath, type Exhibit, type Work } from "@/entities/work";
+import { twcn } from "@/utilities";
 
 import {
   cameraCloseTo,
@@ -16,12 +22,14 @@ import {
   viewBoxOf,
   type Camera,
 } from "./camera";
+import { ExhibitCard, type CardSide } from "./exhibit-card";
+import { ExhibitList } from "./exhibit-list";
 import { PlanDrawing, SHEET_MARGIN } from "./plan-drawing";
-import { Prompt } from "./prompt";
+import { ExhibitPrompt, WorkPrompt } from "./prompt";
 import { TitleBlock } from "./title-block";
 import { recallPosition, rememberPosition } from "./visit";
 import { Visitor } from "./visitor";
-import { headingOf, isWalkingKey, roomAt, walk, workPlaceNear } from "./walk";
+import { headingOf, isWalkingKey, placeNear, roomAt, walk } from "./walk";
 
 export { Arrival } from "./arrival";
 
@@ -41,10 +49,23 @@ export function FloorPlan({
   const visitorRef = useRef<SVGGElement>(null);
   const promptRef = useRef<HTMLDivElement>(null);
   const approachRef = useRef<() => void>(undefined);
+  const cardActionsRef = useRef<{
+    open: (id: Exhibit["id"]) => void;
+    close: () => void;
+  }>(undefined);
   const router = useRouter();
   const [room, setRoom] = useState(() => roomAt(plan, plan.entrance));
-  const [nearbyId, setNearbyId] = useState<Work["id"]>();
-  const nearby = works.find((work) => work.id === nearbyId);
+  const [nearby, setNearby] = useState<WorkPlace | ExhibitPlace>();
+  const [card, setCard] = useState<{ id: Exhibit["id"]; side: CardSide }>();
+  const exhibits = useMemo(() => works.flatMap((w) => w.exhibits), [works]);
+  const workNearby =
+    nearby && "workId" in nearby
+      ? works.find((work) => work.id === nearby.workId)
+      : undefined;
+  const exhibitNearby =
+    nearby && "exhibitId" in nearby
+      ? exhibits.find((exhibit) => exhibit.id === nearby.exhibitId)
+      : undefined;
 
   // A layout effect, so a returning visitor never sees the plan from the entrance first.
   useLayoutEffect(() => {
@@ -57,6 +78,7 @@ export function FloorPlan({
     let camera: Camera | undefined;
     let approach: ReturnType<typeof animate> | undefined;
     let leaving = false;
+    let openCard: { id: Exhibit["id"]; openedAt: Point } | undefined;
     let lastTime = performance.now();
     let frame = requestAnimationFrame(tick);
 
@@ -78,7 +100,13 @@ export function FloorPlan({
         angle = (Math.atan2(heading.y, heading.x) * 180) / Math.PI;
       }
       setRoom(roomAt(plan, position));
-      setNearbyId(workPlaceNear(plan, position)?.workId);
+      const place = placeNear(plan, position);
+      setNearby(place);
+      if (openCard && position !== openCard.openedAt) {
+        const isNearCard =
+          place && "exhibitId" in place && place.exhibitId === openCard.id;
+        if (!isNearCard) cardActionsRef.current!.close();
+      }
       visitorRef.current!.setAttribute(
         "transform",
         `translate(${position.x} ${position.y}) rotate(${angle})`
@@ -102,12 +130,12 @@ export function FloorPlan({
 
     /** Moves the view towards the Work nearby, then opens its page. */
     approachRef.current = () => {
-      const place = workPlaceNear(plan, position);
-      if (!place || !camera || leaving) return;
+      const place = placeNear(plan, position);
+      if (!place || !("workId" in place) || !camera || leaving) return;
       leaving = true;
       const open = () => router.push(workPath(place.workId));
       if (reducedMotion.matches) return open();
-      setNearbyId(undefined);
+      setNearby(undefined);
       const from = camera;
       const view = viewSize();
       const to = cameraCloseTo(place.drawing, view);
@@ -122,16 +150,52 @@ export function FloorPlan({
       });
     };
 
+    cardActionsRef.current = {
+      open(id) {
+        if (leaving) return;
+        stop();
+        openCard = { id, openedAt: position };
+        // Away from the visitor, who stays in sight.
+        const view = viewSize();
+        const at = toView(
+          camera ?? cameraOn(plan, position, view),
+          view,
+          position
+        );
+        setCard({
+          id,
+          side: {
+            x: at.x > view.width / 2 ? "left" : "right",
+            y: at.y > view.height / 2 ? "top" : "bottom",
+          },
+        });
+      },
+      close() {
+        openCard = undefined;
+        setCard(undefined);
+      },
+    };
+
+    /** Opens the page of the Work or the card of the Exhibit nearby. */
+    function openNearby() {
+      const place = placeNear(plan, position);
+      if (!place || openCard) return;
+      if ("workId" in place) approachRef.current!();
+      else cardActionsRef.current!.open(place.exhibitId);
+    }
+
     function onKeyDown(event: KeyboardEvent) {
       // macOS sends no keyup while Command is held, so a shortcut also ends the walk.
       if (event.ctrlKey || event.metaKey || event.altKey) return stop();
       const isEnter = event.code === "Enter" || event.code === "NumpadEnter";
       if (event.code === "KeyE" || isEnter) {
-        // Enter on a focused link already follows that link.
-        const followsLink = isEnter && (event.target as Element).closest("a");
-        if (!event.repeat && !followsLink) approachRef.current?.();
+        // Enter on a focused link or button already works that control.
+        const worksControl =
+          isEnter && (event.target as Element).closest("a, button");
+        if (!event.repeat && !worksControl) openNearby();
         return;
       }
+      if (event.code === "Escape") return cardActionsRef.current!.close();
       if (!isWalkingKey(event.code)) return;
       event.preventDefault();
       heldKeys.add(event.code);
@@ -165,7 +229,7 @@ export function FloorPlan({
   }, [plan, router]);
 
   return (
-    <div className="grid h-dvh grid-rows-[minmax(0,1fr)_auto] overflow-clip bg-sheet">
+    <div className="relative grid h-dvh grid-rows-[minmax(0,1fr)_auto] overflow-clip bg-sheet">
       <div
         tabIndex={0}
         role="application"
@@ -179,7 +243,7 @@ export function FloorPlan({
           viewBox={`${-SHEET_MARGIN} ${-SHEET_MARGIN} ${plan.width + 2 * SHEET_MARGIN} ${plan.height + 2 * SHEET_MARGIN}`}
           className="absolute size-full"
         >
-          <PlanDrawing plan={plan} works={works} />
+          <PlanDrawing plan={plan} works={works} exhibits={exhibits} />
           <g
             ref={visitorRef}
             transform={`translate(${plan.entrance.x} ${plan.entrance.y})`}
@@ -188,12 +252,39 @@ export function FloorPlan({
           </g>
         </svg>
         {/* Always present, so it is already in place when a prompt appears. */}
-        <div ref={promptRef} className="absolute top-0 left-0">
-          {nearby && (
-            <Prompt work={nearby} onOpen={() => approachRef.current?.()} />
+        <div
+          ref={promptRef}
+          className={twcn("absolute top-0 left-0", card && "invisible")}
+        >
+          {workNearby && (
+            <WorkPrompt
+              work={workNearby}
+              onOpen={() => approachRef.current?.()}
+            />
+          )}
+          {exhibitNearby && (
+            <ExhibitPrompt
+              exhibit={exhibitNearby}
+              onOpen={() => cardActionsRef.current?.open(exhibitNearby.id)}
+            />
           )}
         </div>
       </div>
+      <ExhibitList
+        works={works}
+        onOpen={(id) => cardActionsRef.current?.open(id)}
+      />
+      {works.map((work) =>
+        work.exhibits.map((exhibit) => (
+          <ExhibitCard
+            key={exhibit.id}
+            exhibit={exhibit}
+            workTitle={work.title.ko}
+            side={card?.id === exhibit.id ? card.side : undefined}
+            onClose={() => cardActionsRef.current?.close()}
+          />
+        ))
+      )}
       <TitleBlock room={room.name} helpId={helpId} />
     </div>
   );

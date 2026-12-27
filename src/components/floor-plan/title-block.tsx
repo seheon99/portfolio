@@ -20,7 +20,7 @@ export function TitleBlock({ room, helpId }: { room: string; helpId: string }) {
         className="col-span-full border-t border-l-0 sm:col-span-1 sm:border-t-0 sm:border-l"
       >
         <span id={helpId} className="font-normal">
-          WASD 또는 방향키로 걷고, Enter나 E로 작품을 봅니다.
+          WASD 또는 방향키로 걷고, Enter나 E로 작품과 전시물을 봅니다.
         </span>
       </Field>
     </dl>
