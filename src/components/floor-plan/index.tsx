@@ -1,0 +1,200 @@
+"use client";
+
+import { animate } from "motion/react";
+import { useRouter } from "next/navigation";
+import { useId, useLayoutEffect, useRef, useState } from "react";
+
+import type { FloorPlan as Plan } from "@/entities/floor-plan";
+import { workPath, type Work } from "@/entities/work";
+
+import {
+  cameraCloseTo,
+  cameraOn,
+  clamp,
+  interpolate,
+  toView,
+  viewBoxOf,
+  type Camera,
+} from "./camera";
+import { PlanDrawing, SHEET_MARGIN } from "./plan-drawing";
+import { Prompt } from "./prompt";
+import { TitleBlock } from "./title-block";
+import { recallPosition, rememberPosition } from "./visit";
+import { Visitor } from "./visitor";
+import { headingOf, isWalkingKey, roomAt, walk, workPlaceNear } from "./walk";
+
+export { Arrival } from "./arrival";
+
+/** The brand's bold motion. */
+const approachMotion = { duration: 0.36, ease: [0.7, 0, 0.2, 1] as const };
+
+/** Walking, walls, the view and what is near the visitor. Pages only hand it the plan and the Works. */
+export function FloorPlan({
+  plan,
+  works,
+}: {
+  plan: Plan;
+  works: readonly Work[];
+}) {
+  const helpId = useId();
+  const drawingRef = useRef<SVGSVGElement>(null);
+  const visitorRef = useRef<SVGGElement>(null);
+  const promptRef = useRef<HTMLDivElement>(null);
+  const approachRef = useRef<() => void>(undefined);
+  const router = useRouter();
+  const [room, setRoom] = useState(() => roomAt(plan, plan.entrance));
+  const [nearbyId, setNearbyId] = useState<Work["id"]>();
+  const nearby = works.find((work) => work.id === nearbyId);
+
+  // A layout effect, so a returning visitor never sees the plan from the entrance first.
+  useLayoutEffect(() => {
+    const drawing = drawingRef.current!;
+    const promptBox = promptRef.current!;
+    const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+    const heldKeys = new Set<string>();
+    let position = recallPosition(plan);
+    let angle = 0;
+    let camera: Camera | undefined;
+    let approach: ReturnType<typeof animate> | undefined;
+    let leaving = false;
+    let lastTime = performance.now();
+    let frame = requestAnimationFrame(tick);
+
+    const viewSize = () => ({
+      width: drawing.clientWidth,
+      height: drawing.clientHeight,
+    });
+
+    function tick(time: number) {
+      frame = requestAnimationFrame(tick);
+      // A slow frame must not carry the visitor through a wall.
+      const seconds = Math.min((time - lastTime) / 1000, 0.05);
+      lastTime = time;
+      if (leaving) return;
+
+      const heading = headingOf(heldKeys);
+      if (heading.x || heading.y) {
+        position = walk(plan, position, heading, seconds);
+        angle = (Math.atan2(heading.y, heading.x) * 180) / Math.PI;
+      }
+      setRoom(roomAt(plan, position));
+      setNearbyId(workPlaceNear(plan, position)?.workId);
+      visitorRef.current!.setAttribute(
+        "transform",
+        `translate(${position.x} ${position.y}) rotate(${angle})`
+      );
+
+      const view = viewSize();
+      const target = cameraOn(plan, position, view);
+      camera =
+        camera && !reducedMotion.matches
+          ? interpolate(camera, target, 1 - Math.exp(-seconds * 9))
+          : target;
+      drawing.setAttribute("viewBox", viewBoxOf(camera, view));
+
+      // The prompt stays just below the visitor and inside the view.
+      const { offsetWidth: width, offsetHeight: height } = promptBox;
+      const at = toView(camera, view, position);
+      const left = clamp(at.x - width / 2, 8, view.width - width - 8);
+      const top = clamp(at.y + 32, 8, view.height - height - 8);
+      promptBox.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
+    }
+
+    /** Moves the view towards the Work nearby, then opens its page. */
+    approachRef.current = () => {
+      const place = workPlaceNear(plan, position);
+      if (!place || !camera || leaving) return;
+      leaving = true;
+      const open = () => router.push(workPath(place.workId));
+      if (reducedMotion.matches) return open();
+      setNearbyId(undefined);
+      const from = camera;
+      const view = viewSize();
+      const to = cameraCloseTo(place.drawing, view);
+      approach = animate(0, 1, {
+        ...approachMotion,
+        onUpdate: (part) =>
+          drawing.setAttribute(
+            "viewBox",
+            viewBoxOf(interpolate(from, to, part), view)
+          ),
+        onComplete: open,
+      });
+    };
+
+    function onKeyDown(event: KeyboardEvent) {
+      // macOS sends no keyup while Command is held, so a shortcut also ends the walk.
+      if (event.ctrlKey || event.metaKey || event.altKey) return stop();
+      const isEnter = event.code === "Enter" || event.code === "NumpadEnter";
+      if (event.code === "KeyE" || isEnter) {
+        // Enter on a focused link already follows that link.
+        const followsLink = isEnter && (event.target as Element).closest("a");
+        if (!event.repeat && !followsLink) approachRef.current?.();
+        return;
+      }
+      if (!isWalkingKey(event.code)) return;
+      event.preventDefault();
+      heldKeys.add(event.code);
+    }
+    const onKeyUp = (event: KeyboardEvent) => heldKeys.delete(event.code);
+    const stop = () => heldKeys.clear();
+    // The browser can bring this page back as it was left, in the middle of an approach.
+    const resume = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      approach?.stop();
+      leaving = false;
+      stop();
+    };
+    const remember = () => rememberPosition(position);
+
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", stop);
+    window.addEventListener("pagehide", remember);
+    window.addEventListener("pageshow", resume);
+    return () => {
+      cancelAnimationFrame(frame);
+      approach?.stop();
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", stop);
+      window.removeEventListener("pagehide", remember);
+      window.removeEventListener("pageshow", resume);
+      remember();
+    };
+  }, [plan, router]);
+
+  return (
+    <div className="grid h-dvh grid-rows-[minmax(0,1fr)_auto] overflow-clip bg-sheet">
+      <div
+        tabIndex={0}
+        role="application"
+        aria-label="전시장"
+        aria-describedby={helpId}
+        className="relative min-h-0 overflow-clip focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-accent"
+      >
+        {/* Until the visitor moves in, the view holds the whole plan. */}
+        <svg
+          ref={drawingRef}
+          viewBox={`${-SHEET_MARGIN} ${-SHEET_MARGIN} ${plan.width + 2 * SHEET_MARGIN} ${plan.height + 2 * SHEET_MARGIN}`}
+          className="absolute size-full"
+        >
+          <PlanDrawing plan={plan} works={works} />
+          <g
+            ref={visitorRef}
+            transform={`translate(${plan.entrance.x} ${plan.entrance.y})`}
+          >
+            <Visitor />
+          </g>
+        </svg>
+        {/* Always present, so it is already in place when a prompt appears. */}
+        <div ref={promptRef} className="absolute top-0 left-0">
+          {nearby && (
+            <Prompt work={nearby} onOpen={() => approachRef.current?.()} />
+          )}
+        </div>
+      </div>
+      <TitleBlock room={room.name} helpId={helpId} />
+    </div>
+  );
+}

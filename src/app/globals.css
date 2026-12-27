@@ -1,5 +1,36 @@
 @import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css");
+
+/* The owner's palette. Only the roles below refer to it; components use the roles. */
+:root {
+  --palette-paper: #f5f3ee;
+  --palette-ink: #141414;
+  --palette-blue: #2f5bff;
+  --palette-orange: #ff5c35;
+  --palette-lime: #d4ff3a;
+}
+
 @theme {
+  --color-sheet: var(--palette-paper);
+  --color-line: var(--palette-ink);
+  --color-line-faint: color-mix(
+    in srgb,
+    var(--palette-ink) 22%,
+    var(--palette-paper)
+  );
+  --color-content: var(--palette-ink);
+  --color-content-soft: color-mix(
+    in srgb,
+    var(--palette-ink) 68%,
+    var(--palette-paper)
+  );
+  /* The accent of the Gallery on show. */
+  --color-accent: var(--palette-blue);
+  --color-on-accent: var(--palette-paper);
+  --color-visitor: var(--palette-orange);
+  /* Marks text that still has to be replaced. */
+  --color-notice: var(--palette-lime);
+  --color-on-notice: var(--palette-ink);
+
   --font-sans:
     "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont,
     system-ui, Roboto, "Helvetica Neue", "Segoe UI", "Apple SD Gothic Neo",
