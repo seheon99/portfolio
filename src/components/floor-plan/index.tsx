@@ -45,6 +45,7 @@ export function FloorPlan({
   works: readonly Work[];
 }) {
   const helpId = useId();
+  const planRef = useRef<HTMLDivElement>(null);
   const drawingRef = useRef<SVGSVGElement>(null);
   const visitorRef = useRef<SVGGElement>(null);
   const promptRef = useRef<HTMLDivElement>(null);
@@ -105,7 +106,12 @@ export function FloorPlan({
       if (openCard && position !== openCard.openedAt) {
         const isNearCard =
           place && "exhibitId" in place && place.exhibitId === openCard.id;
-        if (!isNearCard) cardActionsRef.current!.close();
+        if (!isNearCard) {
+          // The prompt that opened the card is gone, so focus goes to the plan instead.
+          if (document.activeElement?.closest("dialog"))
+            planRef.current!.focus();
+          cardActionsRef.current!.close();
+        }
       }
       visitorRef.current!.setAttribute(
         "transform",
@@ -185,19 +191,32 @@ export function FloorPlan({
     }
 
     function onKeyDown(event: KeyboardEvent) {
+      const target = event.target as Element;
+      const focusedCard = target.closest("dialog");
       // macOS sends no keyup while Command is held, so a shortcut also ends the walk.
       if (event.ctrlKey || event.metaKey || event.altKey) return stop();
       const isEnter = event.code === "Enter" || event.code === "NumpadEnter";
       if (event.code === "KeyE" || isEnter) {
         // Enter on a focused link or button already works that control.
-        const worksControl =
-          isEnter && (event.target as Element).closest("a, button");
+        const worksControl = isEnter && target.closest("a, button");
+        // Focus moves when a card closes, so a key still held down would work the next control.
+        if (event.repeat) event.preventDefault();
         if (!event.repeat && !worksControl) openNearby();
         return;
       }
       if (event.code === "Escape") return cardActionsRef.current!.close();
       if (!isWalkingKey(event.code)) return;
+      // In a card too long for the screen, the up and down arrows read on.
+      const scrollsCard =
+        (event.code === "ArrowUp" || event.code === "ArrowDown") &&
+        focusedCard &&
+        focusedCard.scrollHeight > focusedCard.clientHeight;
+      if (scrollsCard) return;
       event.preventDefault();
+      // A visitor who walks is done with the list of Exhibits, and Enter is for what they walk to.
+      const isElsewhere =
+        target !== document.body && !planRef.current!.contains(target);
+      if (isElsewhere && !focusedCard) planRef.current!.focus();
       heldKeys.add(event.code);
     }
     const onKeyUp = (event: KeyboardEvent) => heldKeys.delete(event.code);
@@ -231,6 +250,7 @@ export function FloorPlan({
   return (
     <div className="relative grid h-dvh grid-rows-[minmax(0,1fr)_auto] overflow-clip bg-sheet">
       <div
+        ref={planRef}
         tabIndex={0}
         role="application"
         aria-label="전시장"

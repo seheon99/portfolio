@@ -7,8 +7,8 @@ export interface Exhibit {
   name: BilingualString;
   /** True while the content is a sample, which the card then says. */
   isSample: boolean;
-  /** The caption of a screen or drawing. The picture itself is a sample drawing until there is a real one. */
-  figure?: string;
+  /** A screen or drawing. The picture is a sample drawing until there is a real one. */
+  figure?: { caption: string };
   paragraphs?: string[];
   facts?: { label: string; value: string }[];
 }
@@ -73,7 +73,7 @@ export const works: readonly Work[] = [
         id: "stockspoon-technology",
         name: { ko: "기술", en: "Technology" },
         isSample: true,
-        figure: "여기에 화면이나 그림의 설명을 씁니다.",
+        figure: { caption: "여기에 화면이나 그림의 설명을 씁니다." },
         paragraphs: ["여기에 사용한 기술과 고른 이유를 씁니다."],
       },
     ],

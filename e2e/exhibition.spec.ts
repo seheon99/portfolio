@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const phone = { viewport: { width: 390, height: 844 }, hasTouch: true };
 
@@ -254,21 +254,29 @@ const card = (page: Page, exhibit: string) =>
   page.getByRole("dialog", { name: exhibit });
 
 test.describe("looking at an Exhibit", () => {
+  async function walkUntilVisible(
+    page: Page,
+    target: Locator,
+    ...keys: string[]
+  ) {
+    await expect(async () => {
+      for (const key of keys) await page.keyboard.down(key);
+      await expect(target).toBeVisible({ timeout: 100 });
+    }).toPass({ timeout: 15_000 });
+    for (const key of keys) await page.keyboard.up(key);
+  }
+
   /** The team stands south-west of the Work. */
   async function walkToTeam(page: Page) {
-    await page.goto("/exhibition");
     await walkToWork(page);
-    await expect(async () => {
-      for (const key of ["s", "a"]) await page.keyboard.down(key);
-      await expect(exhibitPrompt(page, "팀")).toBeVisible({ timeout: 100 });
-    }).toPass({ timeout: 15_000 });
-    for (const key of ["s", "a"]) await page.keyboard.up(key);
+    await walkUntilVisible(page, exhibitPrompt(page, "팀"), "s", "a");
   }
 
   for (const key of ["Enter", "NumpadEnter", "e"]) {
     test(`${key} opens the card of the Exhibit nearby and Escape closes it`, async ({
       page,
     }) => {
+      await page.goto("/exhibition");
       await walkToTeam(page);
       await page.keyboard.press(key);
 
@@ -285,13 +293,46 @@ test.describe("looking at an Exhibit", () => {
   }
 
   test("walking away closes the card", async ({ page }) => {
+    await page.goto("/exhibition");
     await walkToTeam(page);
     await page.keyboard.press("Enter");
     await expect(card(page, "팀")).toBeVisible();
 
-    await walkFor(page, 1000, "w");
+    // Away from the team, back to the Work.
+    await walkUntilVisible(page, prompt(page), "w");
 
     await expect(card(page, "팀")).toBeHidden();
+    await expect(page.getByRole("application")).toBeFocused();
+  });
+
+  test("after a card opened without walking, Enter opens what the visitor walks to", async ({
+    page,
+  }) => {
+    await page.goto("/exhibition");
+    await page.getByRole("button", { name: "스톡스푼 기술" }).press("Enter");
+    await expect(card(page, "기술")).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    await walkToTeam(page);
+    await page.keyboard.press("Enter");
+
+    await expect(card(page, "팀")).toBeVisible();
+    await expect(card(page, "기술")).toBeHidden();
+  });
+
+  test("the arrow keys scroll a card that is longer than the screen", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 800, height: 320 });
+    await page.goto("/exhibition");
+    await page.getByRole("button", { name: "스톡스푼 기술" }).press("Enter");
+    const end = card(page, "기술").getByRole("paragraph").last();
+    await expect(end).not.toBeInViewport();
+
+    await expect(async () => {
+      await page.keyboard.press("ArrowDown");
+      await expect(end).toBeInViewport({ timeout: 100 });
+    }).toPass({ timeout: 15_000 });
   });
 
   test("the nearest gets the prompt when a Work and an Exhibit are both near", async ({
@@ -300,10 +341,8 @@ test.describe("looking at an Exhibit", () => {
     await page.goto("/exhibition");
     await walkToWork(page);
 
-    // The way between the Work and the technology panel ends in a corner beside the panel.
-    await walkFor(page, 2500, "w", "d");
-
-    await expect(exhibitPrompt(page, "기술")).toBeVisible();
+    // Along the Work, which stays near, up to the technology panel beside it.
+    await walkUntilVisible(page, exhibitPrompt(page, "기술"), "w", "d");
     await expect(prompt(page)).toHaveCount(0);
   });
 
@@ -329,7 +368,10 @@ test.describe("looking at an Exhibit", () => {
       await expect(
         card(page, exhibit).getByRole("button", { name: "닫기" })
       ).toBeFocused();
-      await page.keyboard.press("Enter");
+      // A key held a little too long repeats, but does not open the card again.
+      await page.keyboard.down("Enter");
+      await page.keyboard.down("Enter");
+      await page.keyboard.up("Enter");
       await expect(card(page, exhibit)).toBeHidden();
       await expect(control).toBeFocused();
       await expect(currentRoom(page)).toHaveText("입구");
@@ -342,6 +384,7 @@ test.describe("looking at an Exhibit", () => {
     test("taps open and close a card that fits the screen", async ({
       page,
     }) => {
+      await page.goto("/exhibition");
       await walkToTeam(page);
       await exhibitPrompt(page, "팀").tap();
       await expect(card(page, "팀")).toBeInViewport({ ratio: 1 });

@@ -81,18 +81,18 @@ export const floorPlan: FloorPlan = {
     },
   ],
   exhibitPlaces: [
-    // Two panels in a row, too close together for a visitor to get caught between them
+    // A row up to the east wall, without a gap a visitor could get caught in
     {
       exhibitId: "stockspoon-team",
-      drawing: { x: 520, y: 440, width: 110, height: 44 },
+      drawing: { x: 520, y: 440, width: 220, height: 44 },
     },
     {
       exhibitId: "stockspoon-role",
-      drawing: { x: 660, y: 440, width: 110, height: 44 },
+      drawing: { x: 760, y: 440, width: 220, height: 44 },
     },
     {
       exhibitId: "stockspoon-technology",
-      drawing: { x: 850, y: 30, width: 70, height: 196 },
+      drawing: { x: 900, y: 30, width: 70, height: 160 },
     },
   ],
 };

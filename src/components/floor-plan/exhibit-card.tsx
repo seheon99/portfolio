@@ -4,6 +4,7 @@ import type { Exhibit } from "@/entities/work";
 import { twcn } from "@/utilities";
 
 import { SampleDrawing } from "../sample-drawing";
+import { KeyHint } from "./key-hint";
 
 /** The half of the view a card covers: beside the visitor on a wide screen, above or below them on a phone. */
 export interface CardSide {
@@ -67,12 +68,7 @@ export function ExhibitCard({
           className="flex min-h-11 shrink-0 cursor-pointer items-center gap-2 px-4 text-sm font-bold underline-offset-4 focus-visible:outline-3 focus-visible:-outline-offset-4 focus-visible:outline-accent pointer-fine:hover:underline"
         >
           닫기
-          <kbd
-            aria-hidden
-            className="hidden border border-current px-1.5 font-mono text-xs/5 font-normal pointer-fine:inline"
-          >
-            Esc
-          </kbd>
+          <KeyHint>Esc</KeyHint>
         </button>
       </header>
 
@@ -88,7 +84,7 @@ export function ExhibitCard({
               <SampleDrawing title={name.ko} />
             </div>
             <figcaption className="mt-1 text-sm text-content-soft">
-              {figure}
+              {figure.caption}
             </figcaption>
           </figure>
         )}
