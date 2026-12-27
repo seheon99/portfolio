@@ -134,6 +134,203 @@ test.describe("walking the floor plan", () => {
   });
 });
 
+/** The floor plan itself, without the title block. */
+const floor = (page: Page) => page.getByRole("application", { name: "전시장" });
+
+/** The Work's drawing on the floor plan. */
+const workDrawing = (page: Page) => page.getByRole("img", { name: /스톡스푼/ });
+
+test.describe("teleporting on the floor plan", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto("/exhibition");
+    await expect(currentRoom(page)).toHaveText("입구");
+  });
+
+  test("a click on the floor puts the visitor there", async ({ page }) => {
+    const drawing = (await workDrawing(page).boundingBox())!;
+    // Far below the drawing, so the visitor is in its Gallery but not near it.
+    await page.mouse.click(
+      drawing.x + drawing.width / 2,
+      drawing.y + drawing.height * 3
+    );
+
+    await expect(currentRoom(page)).toHaveText("스톡스푼 전시실");
+    await expect(prompt(page)).toHaveCount(0);
+  });
+
+  test("a click on a wall puts the visitor on the nearest floor, free to walk on", async ({
+    page,
+  }) => {
+    const plan = (await floor(page).boundingBox())!;
+    const drawing = (await workDrawing(page).boundingBox())!;
+    // Beyond the outer wall, below the Work's Gallery.
+    await page.mouse.click(
+      drawing.x + drawing.width / 2,
+      plan.y + plan.height - 4
+    );
+    await expect(currentRoom(page)).toHaveText("스톡스푼 전시실");
+
+    // Straight up from there is the front of the Work.
+    await expect(async () => {
+      await page.keyboard.down("w");
+      await expect(prompt(page)).toBeVisible({ timeout: 100 });
+    }).toPass();
+    await page.keyboard.up("w");
+  });
+
+  /** The sizes at which the visitor is seen in the moments after a teleport. */
+  async function sizesAfterTeleport(page: Page) {
+    const drawing = (await workDrawing(page).boundingBox())!;
+    const sizes = page
+      .getByRole("img", { name: "관람객" })
+      .evaluate(async (visitor) => {
+        const seen = new Set<number>();
+        const end = performance.now() + 1000;
+        while (performance.now() < end) {
+          seen.add(Math.round(visitor.getBoundingClientRect().width));
+          await new Promise(requestAnimationFrame);
+        }
+        return seen.size;
+      });
+    await page.mouse.click(
+      drawing.x + drawing.width / 2,
+      drawing.y + drawing.height * 3
+    );
+    await expect(currentRoom(page)).toHaveText("스톡스푼 전시실");
+    return sizes;
+  }
+
+  test("the visitor pops up at the new place", async ({ page }) => {
+    expect(await sizesAfterTeleport(page)).toBeGreaterThan(1);
+  });
+
+  test("with reduced motion the visitor is there without the pop", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    expect(await sizesAfterTeleport(page)).toBe(1);
+  });
+
+  test("a click on a Work puts the visitor in front of it, where Enter opens it", async ({
+    page,
+  }) => {
+    const drawing = (await workDrawing(page).boundingBox())!;
+    // Its top edge is closer to the floor behind the Work than to its front.
+    await page.mouse.click(drawing.x + drawing.width / 2, drawing.y + 2);
+
+    await expect(currentRoom(page)).toHaveText("스톡스푼 전시실");
+    await expect(prompt(page)).toBeVisible();
+    // In front of the Work, the prompt is below its drawing.
+    await expect(async () => {
+      const seen = (await workDrawing(page).boundingBox())!;
+      const invitation = (await prompt(page).boundingBox())!;
+      expect(invitation.y).toBeGreaterThan(seen.y + seen.height);
+    }).toPass();
+
+    await page.keyboard.press("Enter");
+    await expectWorkPage(page);
+  });
+
+  test.describe("on a phone", () => {
+    test.use(phone);
+
+    /** The view ends just inside the next Gallery, in line with the doorway. */
+    async function tapNextGallery(page: Page) {
+      const plan = (await floor(page).boundingBox())!;
+      await page.touchscreen.tap(
+        plan.x + plan.width - 4,
+        plan.y + plan.height / 2
+      );
+    }
+
+    test("a tap puts the visitor there, and a tap on the Work in front of it", async ({
+      page,
+    }) => {
+      await tapNextGallery(page);
+      await expect(currentRoom(page)).toHaveText("스톡스푼 전시실");
+      await expect(prompt(page)).toHaveCount(0);
+
+      // The view follows the visitor, which brings the Work's near side into sight.
+      await expect(async () => {
+        const drawing = (await workDrawing(page).boundingBox())!;
+        await page.touchscreen.tap(drawing.x + 10, drawing.y + 10);
+        await expect(prompt(page)).toBeVisible({ timeout: 500 });
+      }).toPass();
+      await prompt(page).tap();
+      await expectWorkPage(page);
+    });
+
+    /** Slides a finger from the middle of the floor plan and holds it there. */
+    async function drag(page: Page, right: number, down: number) {
+      const plan = (await floor(page).boundingBox())!;
+      const from = { x: plan.x + plan.width / 2, y: plan.y + plan.height / 2 };
+      const touch = await page.context().newCDPSession(page);
+      const send = (type: "touchStart" | "touchMove", part: number) =>
+        touch.send("Input.dispatchTouchEvent", {
+          type,
+          touchPoints: [{ x: from.x + right * part, y: from.y + down * part }],
+        });
+      await send("touchStart", 0);
+      for (const part of [0.25, 0.5, 0.75, 1]) await send("touchMove", part);
+      return () =>
+        touch.send("Input.dispatchTouchEvent", {
+          type: "touchEnd",
+          touchPoints: [],
+        });
+    }
+
+    test("a drag walks in its direction until the finger lifts", async ({
+      page,
+    }) => {
+      const liftRight = await drag(page, 80, 0);
+      await expect(prompt(page)).toBeVisible();
+      await liftRight();
+      // The visitor stays, instead of teleporting to where the finger lifted.
+      await page.waitForTimeout(500);
+      await expect(prompt(page)).toBeVisible();
+
+      const liftLeft = await drag(page, -80, 0);
+      await expect(currentRoom(page)).toHaveText("입구");
+      await liftLeft();
+    });
+
+    test.describe("in a mobile browser", () => {
+      test.use({ isMobile: true });
+
+      test("a swipe or pinch anywhere neither scrolls nor zooms the page", async ({
+        page,
+      }) => {
+        const view = () =>
+          page.evaluate(() => ({
+            scale: visualViewport!.scale,
+            left: visualViewport!.pageLeft,
+            top: visualViewport!.pageTop,
+          }));
+        const touch = await page.context().newCDPSession(page);
+        const { width, height } = page.viewportSize()!;
+
+        for (const at of [
+          { x: width / 2, y: height / 3 },
+          // The title block
+          { x: width / 2, y: height - 34 },
+        ]) {
+          await touch.send("Input.synthesizePinchGesture", {
+            ...at,
+            scaleFactor: 1.2,
+            gestureSourceType: "touch",
+          });
+          await touch.send("Input.synthesizeScrollGesture", {
+            ...at,
+            yDistance: -200,
+            gestureSourceType: "touch",
+          });
+          expect(await view()).toEqual({ scale: 1, left: 0, top: 0 });
+        }
+      });
+    });
+  });
+});
+
 test.describe("visiting a Work", () => {
   for (const key of ["Enter", "NumpadEnter", "e"]) {
     test(`${key} opens the page of the Work nearby`, async ({ page }) => {
@@ -189,23 +386,24 @@ test.describe("visiting a Work", () => {
 
   /** How many times larger the Work's drawing gets on screen before its page opens. */
   async function growthOnApproach(page: Page) {
-    const growth = page
-      .getByRole("img", { name: /스톡스푼/ })
-      .evaluate((drawing) => {
-        const width = () => drawing.getBoundingClientRect().width;
-        const start = width();
-        let largest = start;
-        return new Promise<number>((resolve) => {
+    // Waits until the measuring has begun, because the page can open at once.
+    const measured = await workDrawing(page).evaluateHandle((drawing) => {
+      const width = () => drawing.getBoundingClientRect().width;
+      const start = width();
+      let largest = start;
+      return {
+        growth: new Promise<number>((resolve) => {
           requestAnimationFrame(function measure() {
             if (!drawing.isConnected) return resolve(largest / start);
             largest = Math.max(largest, width());
             requestAnimationFrame(measure);
           });
-        });
-      });
+        }),
+      };
+    });
     await page.keyboard.press("Enter");
     await expectWorkPage(page);
-    return growth;
+    return measured.evaluate(({ growth }) => growth);
   }
 
   test("the view moves towards the Work before its page opens", async ({

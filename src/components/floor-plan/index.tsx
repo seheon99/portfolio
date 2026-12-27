@@ -4,7 +4,7 @@ import { animate } from "motion/react";
 import { useRouter } from "next/navigation";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 
-import type { FloorPlan as Plan } from "@/entities/floor-plan";
+import type { FloorPlan as Plan, Point } from "@/entities/floor-plan";
 import { workPath, type Work } from "@/entities/work";
 
 import {
@@ -12,21 +12,38 @@ import {
   cameraOn,
   clamp,
   interpolate,
+  toPlan,
   toView,
   viewBoxOf,
   type Camera,
 } from "./camera";
 import { PlanDrawing, SHEET_MARGIN } from "./plan-drawing";
+import { Burst, pop } from "./pop";
 import { Prompt } from "./prompt";
 import { TitleBlock } from "./title-block";
 import { recallPosition, rememberPosition } from "./visit";
 import { Visitor } from "./visitor";
-import { headingOf, isWalkingKey, roomAt, walk, workPlaceNear } from "./walk";
+import {
+  headingOf,
+  isWalkingKey,
+  nearestFloor,
+  roomAt,
+  walk,
+  workPlaceNear,
+} from "./walk";
 
 export { Arrival } from "./arrival";
 
 /** The brand's bold motion. */
 const approachMotion = { duration: 0.36, ease: [0.7, 0, 0.2, 1] as const };
+
+/** How far, in pixels, a finger moves before a tap becomes a drag. */
+const DRAG_START = 10;
+
+/** How far, in pixels, the drag's centre stays behind the finger, so turning around takes little movement. */
+const DRAG_REACH = 48;
+
+const angleTo = ({ x, y }: Point) => (Math.atan2(y, x) * 180) / Math.PI;
 
 /** Walking, walls, the view and what is near the visitor. Pages only hand it the plan and the Works. */
 export function FloorPlan({
@@ -39,6 +56,7 @@ export function FloorPlan({
   const helpId = useId();
   const drawingRef = useRef<SVGSVGElement>(null);
   const visitorRef = useRef<SVGGElement>(null);
+  const burstRef = useRef<SVGGElement>(null);
   const promptRef = useRef<HTMLDivElement>(null);
   const approachRef = useRef<() => void>(undefined);
   const router = useRouter();
@@ -57,6 +75,10 @@ export function FloorPlan({
     let camera: Camera | undefined;
     let approach: ReturnType<typeof animate> | undefined;
     let leaving = false;
+    /** The finger on the plan. It walks once it has a heading, until it lifts. */
+    let drag: { pointerId: number; centre: Point; heading?: Point } | undefined;
+    /** Whether the last press became a drag, which must not end as a click. */
+    let dragged = false;
     let lastTime = performance.now();
     let frame = requestAnimationFrame(tick);
 
@@ -72,10 +94,10 @@ export function FloorPlan({
       lastTime = time;
       if (leaving) return;
 
-      const heading = headingOf(heldKeys);
+      const heading = drag?.heading ?? headingOf(heldKeys);
       if (heading.x || heading.y) {
         position = walk(plan, position, heading, seconds);
-        angle = (Math.atan2(heading.y, heading.x) * 180) / Math.PI;
+        angle = angleTo(heading);
       }
       setRoom(roomAt(plan, position));
       setNearbyId(workPlaceNear(plan, position)?.workId);
@@ -122,6 +144,71 @@ export function FloorPlan({
       });
     };
 
+    // A click, not a pointerup: otherwise the prompt can appear under the finger in time to receive the click.
+    function onClick(event: MouseEvent) {
+      // A mouse also clicks at the end of a drag.
+      if (!camera || leaving || dragged) return;
+      const pressedWork = (event.target as Element).closest<SVGElement>(
+        "[data-work]"
+      );
+      const place = plan.workPlaces.find(
+        ({ workId }) => workId === pressedWork?.dataset.work
+      );
+      const from = position;
+      if (place) {
+        position = place.front;
+        angle = angleTo({
+          x: place.drawing.x + place.drawing.width / 2 - position.x,
+          y: place.drawing.y + place.drawing.height / 2 - position.y,
+        });
+      } else {
+        const { left, top } = drawing.getBoundingClientRect();
+        const pressed = { x: event.clientX - left, y: event.clientY - top };
+        position = nearestFloor(plan, toPlan(camera, viewSize(), pressed));
+      }
+      if (reducedMotion.matches) return;
+      pop(
+        burstRef.current!,
+        visitorRef.current!.firstElementChild as SVGGElement,
+        from
+      );
+    }
+
+    function onPointerDown(event: PointerEvent) {
+      // A second finger is a pinch, not a drag.
+      if (!event.isPrimary) return endDrag();
+      dragged = false;
+      if (event.button !== 0) return;
+      drag = {
+        pointerId: event.pointerId,
+        centre: { x: event.clientX, y: event.clientY },
+      };
+    }
+
+    function onPointerMove(event: PointerEvent) {
+      if (drag?.pointerId !== event.pointerId) return;
+      // Released outside the plan before the drag started.
+      if (!event.buttons) return endDrag();
+      const { centre } = drag;
+      const x = event.clientX - centre.x;
+      const y = event.clientY - centre.y;
+      const distance = Math.hypot(x, y);
+      if (!drag.heading) {
+        if (distance < DRAG_START) return;
+        drawing.setPointerCapture(event.pointerId);
+        dragged = true;
+      }
+      if (distance > 0) drag.heading = { x: x / distance, y: y / distance };
+      if (distance > DRAG_REACH) {
+        const excess = 1 - DRAG_REACH / distance;
+        drag.centre = { x: centre.x + x * excess, y: centre.y + y * excess };
+      }
+    }
+
+    function endDrag() {
+      drag = undefined;
+    }
+
     function onKeyDown(event: KeyboardEvent) {
       // macOS sends no keyup while Command is held, so a shortcut also ends the walk.
       if (event.ctrlKey || event.metaKey || event.altKey) return stop();
@@ -137,7 +224,10 @@ export function FloorPlan({
       heldKeys.add(event.code);
     }
     const onKeyUp = (event: KeyboardEvent) => heldKeys.delete(event.code);
-    const stop = () => heldKeys.clear();
+    const stop = () => {
+      heldKeys.clear();
+      endDrag();
+    };
     // The browser can bring this page back as it was left, in the middle of an approach.
     const resume = (event: PageTransitionEvent) => {
       if (!event.persisted) return;
@@ -147,6 +237,11 @@ export function FloorPlan({
     };
     const remember = () => rememberPosition(position);
 
+    drawing.addEventListener("click", onClick);
+    drawing.addEventListener("pointerdown", onPointerDown);
+    drawing.addEventListener("pointermove", onPointerMove);
+    drawing.addEventListener("pointerup", endDrag);
+    drawing.addEventListener("pointercancel", endDrag);
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", stop);
@@ -155,6 +250,11 @@ export function FloorPlan({
     return () => {
       cancelAnimationFrame(frame);
       approach?.stop();
+      drawing.removeEventListener("click", onClick);
+      drawing.removeEventListener("pointerdown", onPointerDown);
+      drawing.removeEventListener("pointermove", onPointerMove);
+      drawing.removeEventListener("pointerup", endDrag);
+      drawing.removeEventListener("pointercancel", endDrag);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", stop);
@@ -164,8 +264,9 @@ export function FloorPlan({
     };
   }, [plan, router]);
 
+  // No scrolling or zooming by touch, also from the title block: a zoomed page could not be zoomed out on the plan.
   return (
-    <div className="grid h-dvh grid-rows-[minmax(0,1fr)_auto] overflow-clip bg-sheet">
+    <div className="grid h-dvh touch-none grid-rows-[minmax(0,1fr)_auto] overflow-clip bg-sheet">
       <div
         tabIndex={0}
         role="application"
@@ -177,9 +278,10 @@ export function FloorPlan({
         <svg
           ref={drawingRef}
           viewBox={`${-SHEET_MARGIN} ${-SHEET_MARGIN} ${plan.width + 2 * SHEET_MARGIN} ${plan.height + 2 * SHEET_MARGIN}`}
-          className="absolute size-full"
+          className="absolute size-full cursor-crosshair select-none"
         >
           <PlanDrawing plan={plan} works={works} />
+          <Burst ref={burstRef} />
           <g
             ref={visitorRef}
             transform={`translate(${plan.entrance.x} ${plan.entrance.y})`}
