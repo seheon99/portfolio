@@ -12,15 +12,15 @@
 
 같은 단어로 일곱 가지 작품을 만들었습니다. 작품 이름을 누르면 그 작품이 바로 열립니다.
 
-| 작품 | 만든 방법 |
-| --- | --- |
-| [Organic](https://portfolio.seheon.kr/?effect=organic) | 글자마다 조금씩 다른 박자로 떠오르고 기울어집니다. 여기에 노이즈로 만든 불규칙한 흔들림을 더했습니다. |
-| [Particle](https://portfolio.seheon.kr/?effect=particle) | 글자를 작은 점으로 바꿨습니다. 점들은 흩어졌다가 제자리로 돌아와 다시 이름이 됩니다. |
-| [Liquid](https://portfolio.seheon.kr/?effect=liquid) | 화면을 문지르면 글자가 젖은 잉크처럼 밀리고 번집니다. |
-| [Pop](https://portfolio.seheon.kr/?effect=pop) | 2000년대 팝 그래픽과 스티커에서 영감을 받았습니다. 글자 뒤에 겹친 파스텔색 층이 부채처럼 펼쳐졌다가 모입니다. |
+| 작품                                                     | 만든 방법                                                                                                       |
+| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| [Organic](https://portfolio.seheon.kr/?effect=organic)   | 글자마다 조금씩 다른 박자로 떠오르고 기울어집니다. 여기에 노이즈로 만든 불규칙한 흔들림을 더했습니다.           |
+| [Particle](https://portfolio.seheon.kr/?effect=particle) | 글자를 작은 점으로 바꿨습니다. 점들은 흩어졌다가 제자리로 돌아와 다시 이름이 됩니다.                            |
+| [Liquid](https://portfolio.seheon.kr/?effect=liquid)     | 화면을 문지르면 글자가 젖은 잉크처럼 밀리고 번집니다.                                                           |
+| [Pop](https://portfolio.seheon.kr/?effect=pop)           | 2000년대 팝 그래픽과 스티커에서 영감을 받았습니다. 글자 뒤에 겹친 파스텔색 층이 부채처럼 펼쳐졌다가 모입니다.   |
 | [Textmode](https://portfolio.seheon.kr/?effect=textmode) | 화면 전체를 문자로 그립니다. 배경은 기호의 진하기로 명암을 내고, 이름은 `s`, `e`, `h`, `o`, `n`만으로 채웁니다. |
-| [Ribbon](https://portfolio.seheon.kr/?effect=ribbon) | 이름을 새긴 띠를 매듭 모양으로 엮은 3D 작품입니다. 띠가 꼬이는 동안 글자도 띠를 따라 흐릅니다. |
-| [Letters](https://portfolio.seheon.kr/?effect=letters) | 글자에 두께를 주어 입체로 만든 뒤, 비틀고 둥글게 휘었습니다. |
+| [Ribbon](https://portfolio.seheon.kr/?effect=ribbon)     | 이름을 새긴 띠를 매듭 모양으로 엮은 3D 작품입니다. 띠가 꼬이는 동안 글자도 띠를 따라 흐릅니다.                  |
+| [Letters](https://portfolio.seheon.kr/?effect=letters)   | 글자에 두께를 주어 입체로 만든 뒤, 비틀고 둥글게 휘었습니다.                                                    |
 
 작품은 p5.js로 그렸습니다. Liquid의 잉크와 3D 작품의 변형은 그래픽 카드에서 실행되는 프로그램인 셰이더로 계산합니다.
 
