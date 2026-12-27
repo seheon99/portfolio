@@ -49,8 +49,8 @@ const sampleText = {
   ],
 };
 
-/** In the order of the route. */
-export const mainWorks: readonly MainWork[] = [
+/** Main Works are in the order of the route. */
+export const works: readonly Work[] = [
   {
     id: "stockspoon",
     kind: "main",
@@ -91,9 +91,6 @@ export const mainWorks: readonly MainWork[] = [
     description: "유세헌 포트폴리오 전시의 작품, Todok 페이지",
     ...sampleText,
   },
-];
-
-export const subWorks: readonly SubWork[] = [
   {
     id: "dusk",
     kind: "sub",
@@ -132,7 +129,8 @@ export const subWorks: readonly SubWork[] = [
   },
 ];
 
-export const works: readonly Work[] = [...mainWorks, ...subWorks];
+export const mainWorks = works.filter((work) => work.kind === "main");
+export const subWorks = works.filter((work) => work.kind === "sub");
 
 /** Shown in the Machine Room. It is not a Work, but it has a page like one. */
 export const machineRoom: Topic = {

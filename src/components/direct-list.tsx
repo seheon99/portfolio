@@ -31,7 +31,8 @@ export function DirectList() {
         className={twcn(
           "inset-auto top-16 right-3 max-h-[calc(100dvh-5rem)] w-64 overflow-y-auto border-2 border-line",
           "motion-safe:transition-opacity motion-safe:duration-160 motion-safe:starting:open:opacity-0",
-          "md:static md:block md:h-full md:max-h-none md:w-auto md:border-0 md:border-l-2"
+          // If the screen turns wide while the list is open, the offsets keep it in the same place until it closes.
+          "md:static md:inset-y-0 md:right-0 md:block md:h-dvh md:max-h-none md:w-52 md:border-0 md:border-l-2"
         )}
       />
     </>

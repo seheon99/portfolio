@@ -65,7 +65,7 @@ export function canStand(plan: FloorPlan, at: Point) {
 export const roomAt = (plan: FloorPlan, at: Point) =>
   plan.rooms.find((room) => distanceTo(room, at) === 0) ?? plan.rooms[0];
 
-/** The nearest Work the visitor stands near, in the same room. */
+/** The nearest of the Works, or the Machine Room's topic, that the visitor stands near in the same room. */
 export const workPlaceNear = (plan: FloorPlan, at: Point) =>
   plan.workPlaces
     .filter(

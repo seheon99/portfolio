@@ -37,7 +37,7 @@
     var(--palette-ink) 68%,
     var(--palette-paper)
   );
-  /* The accent of the Gallery on show. `data-accent` below changes it. */
+  /* The accent of the Gallery on show. `data-accent` changes it. */
   --color-accent: var(--palette-blue);
   --color-on-accent: var(--palette-paper);
   --color-visitor: var(--palette-orange);

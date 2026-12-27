@@ -392,6 +392,19 @@ test.describe("the direct list", () => {
       });
     });
 
+    test("the open list stays whole when the screen turns wide", async ({
+      page,
+    }) => {
+      await page.goto("/exhibition");
+      await listButton(page).tap();
+      await page.setViewportSize({ width: 844, height: 600 });
+      for (const name of ["스톡스푼", "기계실"]) {
+        await expect(
+          list(page).getByRole("link", { name, exact: true })
+        ).toBeInViewport({ ratio: 1 });
+      }
+    });
+
     test("Enter on the list's button opens the list, not the Work nearby", async ({
       page,
     }) => {

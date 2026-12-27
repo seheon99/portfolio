@@ -10,7 +10,7 @@ import { hasRememberedPosition, rememberPosition } from "./visit";
 // Set once per document: only the page a link opened counts as an arrival, not pages visited after it.
 let handled = false;
 
-/** On a Work's page: puts a visitor who arrived by a link, not from the floor plan, in front of that Work. */
+/** On the page of a Work or the Machine Room: puts a visitor who arrived by a link, not from the floor plan, in front of its drawing. */
 export function Arrival({
   plan,
   workId,

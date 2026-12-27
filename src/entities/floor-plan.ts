@@ -14,13 +14,17 @@ export interface Room extends Rect {
   name: string;
 }
 
-/** A Work's place in its Gallery, or the place of the Machine Room's topic. */
-export interface WorkPlace {
-  workId: Topic["id"];
+/** Where something is shown, and where to look at it from. */
+interface Place {
   /** The main drawing, which stands in the room and cannot be walked through. */
   drawing: Rect;
   /** Where a visitor stands to look at it. */
   front: Point;
+}
+
+/** A Work's place in its Gallery, or the place of the Machine Room's topic. */
+export interface WorkPlace extends Place {
+  workId: Topic["id"];
 }
 
 export interface FloorPlan extends Pick<Rect, "width" | "height"> {
@@ -97,7 +101,7 @@ const MIDDLE = 500;
 const NORTH_AISLE = 290;
 const SOUTH_AISLE = 840;
 /** The wall between the Machine Room and the way out. */
-const MACHINE_ROOM_END = 770;
+const MACHINE_ROOM_SOUTH = 770;
 
 /** On the route. */
 const DOOR = 120;
@@ -107,7 +111,7 @@ const SIDE_DOOR = 80;
 const SMALL_DOOR = 60;
 
 /** The room of each Main Work and the place of its drawing, in the order of the route. */
-const mainGalleries: readonly (Rect & Omit<WorkPlace, "workId">)[] = [
+const mainGalleries: readonly (Rect & Place)[] = [
   ...[400, 1000, 1600].map((x) => ({
     ...{ x, y: 0, width: 600, height: MIDDLE },
     drawing: { x: x + 200, y: 90, width: 200, height: 110 },
@@ -121,7 +125,7 @@ const mainGalleries: readonly (Rect & Omit<WorkPlace, "workId">)[] = [
 ];
 
 /** The places in the Sub Works' Gallery, on both sides of the route. */
-const subWorkPlaces: readonly Omit<WorkPlace, "workId">[] = [
+const subWorkPlaces: readonly Place[] = [
   ...[440, 640].map((x) => ({
     drawing: { x, y: 600, width: 140, height: 77 },
     front: { x: x + 70, y: 720 },
@@ -148,15 +152,15 @@ export const floorPlan: FloorPlan = {
     },
     {
       name: machineRoom.title.ko,
-      ...{ x: 0, y: MIDDLE, width: 400, height: MACHINE_ROOM_END - MIDDLE },
+      ...{ x: 0, y: MIDDLE, width: 400, height: MACHINE_ROOM_SOUTH - MIDDLE },
     },
     // The exit will stand here.
     {
       name: "나가는 길",
       x: 0,
-      y: MACHINE_ROOM_END,
+      y: MACHINE_ROOM_SOUTH,
       width: 400,
-      height: HEIGHT - MACHINE_ROOM_END,
+      height: HEIGHT - MACHINE_ROOM_SOUTH,
     },
   ],
   walls: [
@@ -187,7 +191,7 @@ export const floorPlan: FloorPlan = {
       { at: 720, width: SMALL_DOOR },
       { at: SOUTH_AISLE, width: DOOR }
     ),
-    ...horizontalWall(MACHINE_ROOM_END, 0, 400),
+    ...horizontalWall(MACHINE_ROOM_SOUTH, 0, 400),
   ],
   workPlaces: [
     ...mainWorks.map(({ id }, i) => {
