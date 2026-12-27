@@ -1,5 +1,20 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
+/** Every page of the exhibition, in the order of the direct list. */
+const pages = [
+  { ko: "스톡스푼", en: "StockSpoon", path: "/works/stockspoon" },
+  { ko: "줍줍", en: "JoobJoob", path: "/works/joobjoob" },
+  { ko: "언제나가", en: "Time to go", path: "/works/time-to-go" },
+  { ko: "심장", en: "Simjang", path: "/works/simjang" },
+  { ko: "Todok", en: "Todok", path: "/works/todok" },
+  { ko: "DUSK", en: "DUSK", path: "/works/dusk" },
+  { ko: "핑퐁", en: "Ping Pong", path: "/works/ping-pong" },
+  { ko: "분리수거 박사님", en: "Dr. Trash", path: "/works/dr-trash" },
+  { ko: "기프트허브", en: "GiftHub", path: "/works/gifthub" },
+  { ko: "핏", en: "F-IT", path: "/works/f-it" },
+  { ko: "기계실", en: "Machine Room", path: "/machine-room" },
+];
+
 const phone = { viewport: { width: 390, height: 844 }, hasTouch: true };
 
 const entrance = (page: Page) =>
@@ -27,8 +42,8 @@ async function walkUntilIn(page: Page, room: string, ...keys: string[]) {
 }
 
 /** The invitation that appears near a Work. */
-const prompt = (page: Page) =>
-  page.getByRole("link", { name: "스톡스푼 보기" });
+const prompt = (page: Page, name = "스톡스푼") =>
+  page.getByRole("link", { name: `${name} 보기` });
 
 /** The entrance, the doorway and the front of the Work are in one line. */
 async function walkToWork(page: Page) {
@@ -134,6 +149,264 @@ test.describe("walking the floor plan", () => {
   });
 });
 
+/** The floor plan itself, without the title block. */
+const floor = (page: Page) => page.getByRole("application", { name: "전시장" });
+
+/** The Work's drawing on the floor plan. */
+const workDrawing = (page: Page) => page.getByRole("img", { name: /스톡스푼/ });
+
+test.describe("teleporting on the floor plan", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.goto("/exhibition");
+    await expect(currentRoom(page)).toHaveText("입구");
+    // Until the scripts run, the view holds the whole plan, and places move when it goes in.
+    await expect
+      .poll(async () => (await workDrawing(page).boundingBox())!.width)
+      .toBeGreaterThan(100);
+  });
+
+  /** Far below the Work's drawing, so the visitor is in its Gallery but not near it. */
+  async function clickGalleryFloor(page: Page) {
+    const drawing = (await workDrawing(page).boundingBox())!;
+    await page.mouse.click(
+      drawing.x + drawing.width / 2,
+      drawing.y + drawing.height * 3
+    );
+  }
+
+  test("a click on the floor puts the visitor there", async ({ page }) => {
+    await clickGalleryFloor(page);
+
+    await expect(currentRoom(page)).toHaveText("스톡스푼 전시실");
+    await expect(prompt(page)).toHaveCount(0);
+  });
+
+  test("a click on the wall behind the Work puts the visitor between the two", async ({
+    page,
+  }) => {
+    const drawing = (await workDrawing(page).boundingBox())!;
+    await page.mouse.click(
+      drawing.x + drawing.width / 2,
+      drawing.y - drawing.height * 0.82
+    );
+    await expect(currentRoom(page)).toHaveText("스톡스푼 전시실");
+    await expect(prompt(page)).toBeVisible();
+
+    await walkFor(page, 1500, "d");
+    await expect(prompt(page)).toHaveCount(0);
+  });
+
+  test("a click that slips still puts the visitor there", async ({ page }) => {
+    const drawing = (await workDrawing(page).boundingBox())!;
+    const at = {
+      x: drawing.x + drawing.width / 2,
+      y: drawing.y + drawing.height * 3,
+    };
+    await page.mouse.move(at.x - 30, at.y);
+    await page.mouse.down();
+    await page.mouse.move(at.x, at.y, { steps: 3 });
+    await page.mouse.up();
+    await expect(currentRoom(page)).toHaveText("스톡스푼 전시실");
+  });
+
+  test("a click outside the building puts the visitor on the nearest floor, free to walk on", async ({
+    page,
+  }) => {
+    const plan = (await floor(page).boundingBox())!;
+    const drawing = (await workDrawing(page).boundingBox())!;
+    // Above the Work's Gallery, to the west of the Work
+    await page.mouse.click(drawing.x - drawing.width * 0.75, plan.y + 4);
+    await expect(currentRoom(page)).toHaveText("스톡스푼 전시실");
+    await expect(prompt(page)).toHaveCount(0);
+
+    // The Work is straight ahead from there.
+    await expect(async () => {
+      await page.keyboard.down("d");
+      await expect(prompt(page)).toBeVisible({ timeout: 100 });
+    }).toPass();
+    await page.keyboard.up("d");
+  });
+
+  /** The sizes at which the visitor is seen in the moments after a teleport. */
+  async function sizesAfterTeleport(page: Page) {
+    const sizes = page
+      .getByRole("img", { name: "관람객" })
+      .evaluate(async (visitor) => {
+        const seen = new Set<number>();
+        const end = performance.now() + 1000;
+        while (performance.now() < end) {
+          seen.add(Math.round(visitor.getBoundingClientRect().width));
+          await new Promise(requestAnimationFrame);
+        }
+        return seen.size;
+      });
+    await clickGalleryFloor(page);
+    await expect(currentRoom(page)).toHaveText("스톡스푼 전시실");
+    return sizes;
+  }
+
+  test("the visitor pops up at the new place", async ({ page }) => {
+    expect(await sizesAfterTeleport(page)).toBeGreaterThan(1);
+  });
+
+  test("with reduced motion the visitor is there without the pop", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    expect(await sizesAfterTeleport(page)).toBe(1);
+  });
+
+  test("a click on a Work puts the visitor in front of it, where Enter opens it", async ({
+    page,
+  }) => {
+    const drawing = (await workDrawing(page).boundingBox())!;
+    // Its top edge is closer to the floor behind the Work than to its front.
+    await page.mouse.click(drawing.x + drawing.width / 2, drawing.y + 2);
+
+    await expect(currentRoom(page)).toHaveText("스톡스푼 전시실");
+    await expect(prompt(page)).toBeVisible();
+    // In front of the Work, the prompt is below its drawing.
+    await expect(async () => {
+      const seen = (await workDrawing(page).boundingBox())!;
+      const invitation = (await prompt(page).boundingBox())!;
+      expect(invitation.y).toBeGreaterThan(seen.y + seen.height);
+    }).toPass();
+
+    await page.keyboard.press("Enter");
+    await expectWorkPage(page);
+  });
+
+  test.describe("on a phone", () => {
+    test.use(phone);
+
+    /** The view ends just inside the next Gallery. */
+    async function tapNextGallery(page: Page) {
+      const plan = (await floor(page).boundingBox())!;
+      await page.touchscreen.tap(
+        plan.x + plan.width - 4,
+        plan.y + plan.height / 2
+      );
+    }
+
+    test("a tap puts the visitor there, and a tap on the Work in front of it", async ({
+      page,
+    }) => {
+      await tapNextGallery(page);
+      await expect(currentRoom(page)).toHaveText("스톡스푼 전시실");
+      await expect(prompt(page)).toHaveCount(0);
+
+      // The view follows the visitor, which brings the Work's near side into sight.
+      await expect(async () => {
+        const drawing = (await workDrawing(page).boundingBox())!;
+        await page.touchscreen.tap(drawing.x + 10, drawing.y + 10);
+        await expect(prompt(page)).toBeVisible({ timeout: 500 });
+      }).toPass();
+      await prompt(page).tap();
+      await expectWorkPage(page);
+    });
+
+    type Finger = { x: number; y: number };
+
+    /** Slides a finger from a place, or the middle of the floor plan, and holds it there. */
+    async function drag(page: Page, right: number, start?: Finger) {
+      const plan = (await floor(page).boundingBox())!;
+      const from = start ?? {
+        x: plan.x + plan.width / 2,
+        y: plan.y + plan.height / 2,
+      };
+      const held = { x: from.x + right, y: from.y };
+      const touch = await page.context().newCDPSession(page);
+      const send = (
+        type: "touchStart" | "touchMove" | "touchEnd",
+        ...fingers: Finger[]
+      ) =>
+        touch.send("Input.dispatchTouchEvent", {
+          type,
+          touchPoints: fingers.map((finger, id) => ({ ...finger, id })),
+        });
+      await send("touchStart", from);
+      for (const part of [0.25, 0.5, 0.75, 1]) {
+        await send("touchMove", { x: from.x + right * part, y: from.y });
+      }
+      return {
+        addFinger: () => send("touchStart", held, { x: held.x, y: 40 }),
+        lift: () => send("touchEnd"),
+      };
+    }
+
+    test("a drag walks in its direction until the finger lifts", async ({
+      page,
+    }) => {
+      const right = await drag(page, 80);
+      await expect(prompt(page)).toBeVisible();
+      await right.lift();
+      // The visitor stays, instead of teleporting to where the finger lifted.
+      await page.waitForTimeout(500);
+      await expect(prompt(page)).toBeVisible();
+
+      const left = await drag(page, -80);
+      await expect(currentRoom(page)).toHaveText("입구");
+      await left.lift();
+    });
+
+    test("a drag can start on the prompt, without opening the Work", async ({
+      page,
+    }) => {
+      await walkToWork(page);
+      const invitation = (await prompt(page).boundingBox())!;
+      const left = await drag(page, -80, {
+        x: invitation.x + invitation.width / 2,
+        y: invitation.y + invitation.height / 2,
+      });
+      await expect(currentRoom(page)).toHaveText("입구");
+      await left.lift();
+      await expect(page).toHaveURL("/exhibition");
+    });
+
+    test("a second finger does not stop a drag", async ({ page }) => {
+      const right = await drag(page, 80);
+      await right.addFinger();
+      await expect(prompt(page)).toBeVisible();
+      await right.lift();
+    });
+
+    test.describe("in a mobile browser", () => {
+      test.use({ isMobile: true });
+
+      test("a swipe or pinch anywhere neither scrolls nor zooms the page", async ({
+        page,
+      }) => {
+        const view = () =>
+          page.evaluate(() => ({
+            scale: visualViewport!.scale,
+            left: visualViewport!.pageLeft,
+            top: visualViewport!.pageTop,
+          }));
+        const touch = await page.context().newCDPSession(page);
+        const { width, height } = page.viewportSize()!;
+
+        for (const at of [
+          { x: width / 2, y: height / 3 },
+          // The title block
+          { x: width / 2, y: height - 34 },
+        ]) {
+          await touch.send("Input.synthesizePinchGesture", {
+            ...at,
+            scaleFactor: 1.2,
+            gestureSourceType: "touch",
+          });
+          await touch.send("Input.synthesizeScrollGesture", {
+            ...at,
+            yDistance: -200,
+            gestureSourceType: "touch",
+          });
+          expect(await view()).toEqual({ scale: 1, left: 0, top: 0 });
+        }
+      });
+    });
+  });
+});
+
 test.describe("visiting a Work", () => {
   for (const key of ["Enter", "NumpadEnter", "e"]) {
     test(`${key} opens the page of the Work nearby`, async ({ page }) => {
@@ -189,25 +462,24 @@ test.describe("visiting a Work", () => {
 
   /** How many times larger the Work's drawing gets on screen before its page opens. */
   async function growthOnApproach(page: Page) {
-    // Waits until measuring has begun: without an approach, the drawing is gone right after the key press.
-    const measurement = await page
-      .getByRole("img", { name: /스톡스푼/ })
-      .evaluateHandle((drawing) => {
-        const width = () => drawing.getBoundingClientRect().width;
-        const start = width();
-        let largest = start;
-        const growth = new Promise<number>((resolve) => {
+    // Waits until the measuring has begun, because the page can open at once.
+    const measured = await workDrawing(page).evaluateHandle((drawing) => {
+      const width = () => drawing.getBoundingClientRect().width;
+      const start = width();
+      let largest = start;
+      return {
+        growth: new Promise<number>((resolve) => {
           requestAnimationFrame(function measure() {
             if (!drawing.isConnected) return resolve(largest / start);
             largest = Math.max(largest, width());
             requestAnimationFrame(measure);
           });
-        });
-        return { growth };
-      });
+        }),
+      };
+    });
     await page.keyboard.press("Enter");
     await expectWorkPage(page);
-    return measurement.evaluate(({ growth }) => growth);
+    return measured.evaluate(({ growth }) => growth);
   }
 
   test("the view moves towards the Work before its page opens", async ({
@@ -378,8 +650,80 @@ test.describe("looking at an Exhibit", () => {
     });
   }
 
+  /** An Exhibit's panel on the floor plan. */
+  const panel = (page: Page, exhibit: string) =>
+    page.locator("svg text", { hasText: new RegExp(`^${exhibit}$`) });
+
+  /** Teleports in front of the Work first, so that the panels around it are in view. */
+  async function standAtWork(page: Page) {
+    await page.goto("/works/stockspoon");
+    await page.getByRole("link", { name: "전시장으로 돌아가기" }).click();
+    await expect(prompt(page)).toBeVisible();
+  }
+
+  for (const exhibit of ["팀", "역할", "기술"]) {
+    test(`a click on the ${exhibit} panel puts the visitor next to it, where Enter opens it`, async ({
+      page,
+    }) => {
+      await standAtWork(page);
+      await panel(page, exhibit).click();
+      await expect(exhibitPrompt(page, exhibit)).toBeVisible();
+      await page.keyboard.press("Enter");
+      await expect(card(page, exhibit)).toBeVisible();
+    });
+  }
+
+  test("teleporting away closes the card", async ({ page }) => {
+    await standAtWork(page);
+    await panel(page, "팀").click();
+    await exhibitPrompt(page, "팀").click();
+    await expect(card(page, "팀")).toBeVisible();
+
+    // The floor of the room to the west
+    await floor(page).click({ position: { x: 150, y: 200 } });
+
+    await expect(card(page, "팀")).toBeHidden();
+    await expect(currentRoom(page)).toHaveText("입구");
+  });
+
   test.describe("on a phone", () => {
     test.use(phone);
+
+    const listButton = (page: Page) =>
+      page.getByRole("button", { name: "작품 목록" });
+
+    test("a card and the direct list leave each other room", async ({
+      page,
+    }) => {
+      for (const exhibit of ["팀", "기술"]) {
+        await standAtWork(page);
+        await panel(page, exhibit).tap();
+        await exhibitPrompt(page, exhibit).tap();
+        await expect(card(page, exhibit)).toBeVisible();
+        // Playwright only taps what nothing covers.
+        await listButton(page).tap();
+        await expect(card(page, exhibit)).toBeHidden();
+        const list = page.getByRole("navigation", { name: "작품 목록" });
+        await expect(list).toBeVisible();
+        await list.getByText("작품 목록").tap();
+        await listButton(page).tap();
+        await expect(list).toBeHidden();
+        // Touching the list has not moved the visitor.
+        await expect(exhibitPrompt(page, exhibit)).toBeVisible();
+      }
+    });
+
+    test("a touch on an open card does not move the visitor", async ({
+      page,
+    }) => {
+      await standAtWork(page);
+      await panel(page, "팀").tap();
+      await exhibitPrompt(page, "팀").tap();
+      await card(page, "팀").getByText("인원", { exact: true }).tap();
+      await expect(card(page, "팀")).toBeVisible();
+      await card(page, "팀").getByRole("button", { name: "닫기" }).tap();
+      await expect(exhibitPrompt(page, "팀")).toBeVisible();
+    });
 
     test("taps open and close a card that fits the screen", async ({
       page,
@@ -397,35 +741,261 @@ test.describe("looking at an Exhibit", () => {
   });
 });
 
+test.describe("the whole route", () => {
+  /** A shared link and the way back lead to the front of what the page is about. */
+  async function standInFrontOf(page: Page, path: string, name: string) {
+    await page.goto(path);
+    await page.getByRole("link", { name: "전시장으로 돌아가기" }).click();
+    await expect(prompt(page, name)).toBeVisible();
+  }
+
+  async function walkUntilPrompted(page: Page, name: string, key: string) {
+    await page.keyboard.down(key);
+    await expect(prompt(page, name)).toBeVisible({ timeout: 15_000 });
+    await page.keyboard.up(key);
+  }
+
+  // The accents are the palette's blue, orange and lime.
+  const blue = "rgb(47, 91, 255)";
+  const orange = "rgb(255, 92, 53)";
+  const lime = "rgb(212, 255, 58)";
+
+  test("leads through the Main Work Galleries in order, each in its accent", async ({
+    page,
+  }) => {
+    await page.goto("/exhibition");
+    await walkToWork(page);
+    await expect(prompt(page)).toHaveCSS("background-color", blue);
+
+    for (const { from, key, to, accent } of [
+      { from: pages[0], key: "d", to: pages[1], accent: orange },
+      { from: pages[1], key: "d", to: pages[2], accent: lime },
+      { from: pages[2], key: "s", to: pages[3], accent: blue },
+      { from: pages[3], key: "a", to: pages[4], accent: orange },
+    ]) {
+      await standInFrontOf(page, from.path, from.ko);
+      await walkUntilPrompted(page, to.ko, key);
+      await expect(currentRoom(page)).toHaveText(`${to.ko} 전시실`);
+      await expect(prompt(page, to.ko)).toHaveCSS("background-color", accent);
+    }
+
+    // From the last Main Work the route goes on past the Sub Works to the way out.
+    await walkUntilIn(page, "서브 작품 전시실", "a");
+    await walkUntilIn(page, "나가는 길", "a");
+  });
+
+  test("lets a visitor skip ahead through a side door", async ({ page }) => {
+    await standInFrontOf(page, "/works/stockspoon", "스톡스푼");
+    await walkUntilIn(page, "서브 작품 전시실", "d", "s");
+  });
+
+  test("shows the Sub Works in one Gallery, each with its own page", async ({
+    page,
+  }) => {
+    for (const { ko, path } of pages.slice(5, 10)) {
+      await standInFrontOf(page, path, ko);
+      await expect(currentRoom(page)).toHaveText("서브 작품 전시실");
+      await page.keyboard.press("Enter");
+      await expect(page).toHaveURL(path);
+    }
+  });
+
+  test("leads through a small door to the Machine Room, which opens its page", async ({
+    page,
+  }) => {
+    await standInFrontOf(page, "/works/dusk", "DUSK");
+    await walkUntilPrompted(page, "기계실", "a");
+    await expect(currentRoom(page)).toHaveText("기계실");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL("/machine-room");
+    await page.goBack();
+    await expect(currentRoom(page)).toHaveText("기계실");
+  });
+});
+
+test.describe("the direct list", () => {
+  const list = (page: Page) =>
+    page.getByRole("navigation", { name: "작품 목록" });
+  const listButton = (page: Page) =>
+    page.getByRole("button", { name: "작품 목록" });
+
+  /** Opens every page from the floor plan and comes back each time. */
+  async function openEach(
+    page: Page,
+    open: (link: Locator) => Promise<unknown>
+  ) {
+    await page.goto("/exhibition");
+    for (const { ko, path } of pages) {
+      await open(list(page).getByRole("link", { name: ko, exact: true }));
+      await expect(page).toHaveURL(path);
+      await expect(page.getByRole("heading", { level: 1 })).toContainText(ko);
+      await page.goBack();
+      await expect(currentRoom(page)).toHaveText("입구");
+    }
+  }
+
+  test("opens every page by mouse", async ({ page }) => {
+    await openEach(page, (link) => link.click());
+  });
+
+  test("opens every page by keyboard", async ({ page }) => {
+    await openEach(page, async (link) => {
+      await tabTo(page, link);
+      await page.keyboard.press("Enter");
+    });
+  });
+
+  test("lists every page in order", async ({ page }) => {
+    await page.goto("/exhibition");
+    await expect(list(page).getByRole("link")).toHaveText(
+      pages.map(({ ko }) => ko)
+    );
+  });
+
+  test.describe("on a phone", () => {
+    test.use(phone);
+
+    test("opens every page by touch", async ({ page }) => {
+      await openEach(page, async (link) => {
+        await expect(link).toBeHidden();
+        await listButton(page).tap();
+        await link.tap();
+      });
+    });
+
+    test("opens every page by keyboard", async ({ page }) => {
+      await openEach(page, async (link) => {
+        await tabTo(page, listButton(page));
+        await page.keyboard.press("Enter");
+        await tabTo(page, link);
+        await page.keyboard.press("Enter");
+      });
+    });
+
+    test("the open list stays whole when the screen turns wide", async ({
+      page,
+    }) => {
+      await page.goto("/exhibition");
+      await listButton(page).tap();
+      await page.setViewportSize({ width: 844, height: 600 });
+      for (const name of ["스톡스푼", "기계실"]) {
+        await expect(
+          list(page).getByRole("link", { name, exact: true })
+        ).toBeInViewport({ ratio: 1 });
+      }
+    });
+
+    test("Enter on the list's button opens the list, not the Work nearby", async ({
+      page,
+    }) => {
+      await page.goto("/exhibition");
+      await walkToWork(page);
+      await listButton(page).focus();
+      await page.keyboard.press("Enter");
+      await expect(list(page)).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(list(page)).toBeHidden();
+      await expect(page).toHaveURL("/exhibition");
+      await expect(prompt(page)).toBeVisible();
+    });
+  });
+
+  for (const { name, options } of [
+    { name: "desktop", options: {} },
+    { name: "phone", options: phone },
+  ]) {
+    test.describe(`when the floor plan cannot run, at ${name} size`, () => {
+      test.use(options);
+
+      const expectEveryLink = async (page: Page) => {
+        for (const { ko, path } of pages) {
+          const link = list(page).getByRole("link", { name: ko, exact: true });
+          await expect(link).toBeVisible();
+          await expect(link).toHaveAttribute("href", path);
+        }
+      };
+
+      test("links remain after an error", async ({ page }) => {
+        // The floor plan needs this to know about reduced motion.
+        await page.addInitScript(() => {
+          Object.defineProperty(window, "matchMedia", { value: undefined });
+        });
+        await page.goto("/exhibition");
+        await expect(
+          page.getByText("평면도를 표시할 수 없습니다.")
+        ).toBeVisible();
+        await expectEveryLink(page);
+      });
+
+      test.describe("without scripts", () => {
+        test.use({ javaScriptEnabled: false });
+
+        test("links remain", async ({ page }) => {
+          await page.goto("/exhibition");
+          if (name === "phone") await listButton(page).tap();
+          await expectEveryLink(page);
+          await list(page).getByRole("link", { name: "기계실" }).click();
+          await expect(page).toHaveURL("/machine-room");
+        });
+      });
+    });
+  }
+});
+
+/** Presses Tab until the control has the focus, as a keyboard user would. */
+async function tabTo(page: Page, control: Locator) {
+  await expect(control).toBeVisible();
+  for (let presses = 0; presses < 30; presses++) {
+    if (await control.evaluate((el) => el === document.activeElement)) return;
+    await page.keyboard.press("Tab");
+  }
+  throw new Error("The control cannot be reached with Tab.");
+}
+
 test.describe("addresses", () => {
   // Without scripts, only what was prerendered is there.
   test.use({ javaScriptEnabled: false });
 
-  for (const { path, title, description, text } of [
-    {
-      path: "/exhibition",
-      title: "전시장 평면도 | Seheon Yu Portfolio",
-      description: "평면도 위를 걸으며 유세헌의 작품을 만나는 전시장입니다.",
-      text: "평면도",
-    },
-    {
-      path: "/works/stockspoon",
-      title: "스톡스푼 | Seheon Yu Portfolio",
-      description: "유세헌 포트폴리오 전시의 작품, 스톡스푼(Stockspoon) 페이지",
-      text: "견본: 이 페이지의 글과 그림은 실제 내용이 아닙니다.",
-    },
-  ]) {
+  async function expectPrerendered(
+    page: Page,
+    path: string,
+    title: string,
+    description: string | RegExp
+  ) {
+    const response = await page.goto(path);
+    expect(response?.status()).toBe(200);
+    await expect(page).toHaveTitle(`${title} | Seheon Yu Portfolio`);
+    await expect(page.locator('meta[name="description"]')).toHaveAttribute(
+      "content",
+      description
+    );
+  }
+
+  test("/exhibition is prerendered with its own title and description", async ({
+    page,
+  }) => {
+    await expectPrerendered(
+      page,
+      "/exhibition",
+      "전시장 평면도",
+      "평면도 위를 걸으며 유세헌의 작품을 만나는 전시장입니다."
+    );
+    await expect(page.getByText("평면도", { exact: true })).toBeVisible();
+  });
+
+  for (const { ko, en, path } of pages) {
     test(`${path} is prerendered with its own title and description`, async ({
       page,
     }) => {
-      const response = await page.goto(path);
-      expect(response?.status()).toBe(200);
-      await expect(page).toHaveTitle(title);
-      await expect(page.locator('meta[name="description"]')).toHaveAttribute(
-        "content",
-        description
-      );
-      await expect(page.getByText(text, { exact: true })).toBeVisible();
+      await expectPrerendered(page, path, ko, new RegExp(ko));
+      const heading = page.getByRole("heading", { level: 1 });
+      await expect(heading).toContainText(ko);
+      await expect(heading).toContainText(en);
+      await expect(
+        page.getByText("견본: 이 페이지의 글과 그림은 실제 내용이 아닙니다.", {
+          exact: true,
+        })
+      ).toBeVisible();
     });
   }
 });

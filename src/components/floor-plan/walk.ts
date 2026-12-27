@@ -6,6 +6,8 @@ import type {
   WorkPlace,
 } from "@/entities/floor-plan";
 
+import { clamp } from "./camera";
+
 /** Half the visitor's width: the closest they come to a wall. */
 const VISITOR_RADIUS = 16;
 
@@ -68,15 +70,39 @@ export function canStand(plan: FloorPlan, at: Point) {
   );
 }
 
+/** The closest place to stand: the point itself, or the nearest floor to a wall or a drawing. */
+export function nearestFloor(plan: FloorPlan, to: Point): Point {
+  const near = {
+    x: clamp(to.x, 0, plan.width),
+    y: clamp(to.y, 0, plan.height),
+  };
+  // Widening circles, one plan unit apart. Walls are thin, so this ends soon.
+  for (let radius = 0; radius < Math.max(plan.width, plan.height); radius++) {
+    for (let i = 0; i < 32; i++) {
+      const angle = (i / 32) * 2 * Math.PI;
+      const at = {
+        x: near.x + radius * Math.cos(angle),
+        y: near.y + radius * Math.sin(angle),
+      };
+      if (canStand(plan, at)) return at;
+    }
+  }
+  return plan.entrance;
+}
+
 export const roomAt = (plan: FloorPlan, at: Point) =>
   plan.rooms.find((room) => distanceTo(room, at) === 0) ?? plan.rooms[0];
 
-const places = (plan: FloorPlan): (WorkPlace | ExhibitPlace)[] => [
+export const places = (plan: FloorPlan): (WorkPlace | ExhibitPlace)[] => [
   ...plan.workPlaces,
   ...plan.exhibitPlaces,
 ];
 
-/** The Work or Exhibit the visitor stands nearest to, in the same room and close enough to open it. */
+/** The id of what is shown at a place. */
+export const shownAt = (place: WorkPlace | ExhibitPlace) =>
+  "workId" in place ? place.workId : place.exhibitId;
+
+/** The Work, Machine Room topic or Exhibit the visitor stands nearest to, in the same room and close enough to open it. */
 export const placeNear = (plan: FloorPlan, at: Point) =>
   places(plan)
     .filter(

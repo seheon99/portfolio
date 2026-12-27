@@ -10,7 +10,7 @@ import type {
   FloorPlan as Plan,
   WorkPlace,
 } from "@/entities/floor-plan";
-import { workPath, type Exhibit, type Work } from "@/entities/work";
+import { topicPath, type Exhibit, type Topic } from "@/entities/work";
 import { twcn } from "@/utilities";
 
 import {
@@ -18,36 +18,51 @@ import {
   cameraOn,
   clamp,
   interpolate,
+  toPlan,
   toView,
   viewBoxOf,
   type Camera,
 } from "./camera";
+import { trackDrag } from "./drag";
 import { ExhibitCard, type CardSide } from "./exhibit-card";
 import { ExhibitList } from "./exhibit-list";
 import { PlanDrawing, SHEET_MARGIN } from "./plan-drawing";
-import { ExhibitPrompt, WorkPrompt } from "./prompt";
+import { Burst, pop } from "./pop";
+import { ExhibitPrompt, PagePrompt } from "./prompt";
 import { TitleBlock } from "./title-block";
 import { recallPosition, rememberPosition } from "./visit";
 import { Visitor } from "./visitor";
-import { headingOf, isWalkingKey, placeNear, roomAt, walk } from "./walk";
+import {
+  headingOf,
+  isWalkingKey,
+  nearestFloor,
+  placeNear,
+  places,
+  roomAt,
+  shownAt,
+  walk,
+} from "./walk";
 
 export { Arrival } from "./arrival";
 
 /** The brand's bold motion. */
 const approachMotion = { duration: 0.36, ease: [0.7, 0, 0.2, 1] as const };
 
-/** Walking, walls, the view and what is near the visitor. Pages only hand it the plan and the Works. */
+const angleTo = ({ x, y }: Point) => (Math.atan2(y, x) * 180) / Math.PI;
+
+/** Walking, walls, the view and what is near the visitor. Pages only hand it the plan and what is on show. */
 export function FloorPlan({
   plan,
-  works,
+  topics,
 }: {
   plan: Plan;
-  works: readonly Work[];
+  topics: readonly Topic[];
 }) {
   const helpId = useId();
   const planRef = useRef<HTMLDivElement>(null);
   const drawingRef = useRef<SVGSVGElement>(null);
   const visitorRef = useRef<SVGGElement>(null);
+  const burstRef = useRef<SVGGElement>(null);
   const promptRef = useRef<HTMLDivElement>(null);
   const approachRef = useRef<() => void>(undefined);
   const cardActionsRef = useRef<{
@@ -58,11 +73,14 @@ export function FloorPlan({
   const [room, setRoom] = useState(() => roomAt(plan, plan.entrance));
   const [nearby, setNearby] = useState<WorkPlace | ExhibitPlace>();
   const [card, setCard] = useState<{ id: Exhibit["id"]; side: CardSide }>();
-  const exhibits = useMemo(() => works.flatMap((w) => w.exhibits), [works]);
-  const workNearby =
-    nearby && "workId" in nearby
-      ? works.find((work) => work.id === nearby.workId)
-      : undefined;
+  const exhibits = useMemo(() => topics.flatMap((t) => t.exhibits), [topics]);
+  const topicNearby =
+    nearby &&
+    topics.find(({ id, exhibits }) =>
+      "workId" in nearby
+        ? id === nearby.workId
+        : exhibits.some((exhibit) => exhibit.id === nearby.exhibitId)
+    );
   const exhibitNearby =
     nearby && "exhibitId" in nearby
       ? exhibits.find((exhibit) => exhibit.id === nearby.exhibitId)
@@ -74,6 +92,7 @@ export function FloorPlan({
     const promptBox = promptRef.current!;
     const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
     const heldKeys = new Set<string>();
+    const drag = trackDrag(planRef.current!);
     let position = recallPosition(plan);
     let angle = 0;
     let camera: Camera | undefined;
@@ -95,10 +114,10 @@ export function FloorPlan({
       lastTime = time;
       if (leaving) return;
 
-      const heading = headingOf(heldKeys);
+      const heading = drag.heading() ?? headingOf(heldKeys);
       if (heading.x || heading.y) {
         position = walk(plan, position, heading, seconds);
-        angle = (Math.atan2(heading.y, heading.x) * 180) / Math.PI;
+        angle = angleTo(heading);
       }
       setRoom(roomAt(plan, position));
       const place = placeNear(plan, position);
@@ -139,7 +158,7 @@ export function FloorPlan({
       const place = placeNear(plan, position);
       if (!place || !("workId" in place) || !camera || leaving) return;
       leaving = true;
-      const open = () => router.push(workPath(place.workId));
+      const open = () => router.push(topicPath(place.workId));
       if (reducedMotion.matches) return open();
       setNearby(undefined);
       const from = camera;
@@ -160,6 +179,8 @@ export function FloorPlan({
       open(id) {
         if (leaving) return;
         stop();
+        // On a phone, the direct list opens over the plan, where the card goes.
+        document.querySelector<HTMLElement>("[popover]")?.hidePopover?.();
         openCard = { id, openedAt: position };
         // Away from the visitor, who stays in sight.
         const view = viewSize();
@@ -188,6 +209,35 @@ export function FloorPlan({
       if (!place || openCard) return;
       if ("workId" in place) approachRef.current!();
       else cardActionsRef.current!.open(place.exhibitId);
+    }
+
+    // A click, not a pointerup: otherwise the prompt can appear under the finger in time to receive the click.
+    function onClick(event: MouseEvent) {
+      if (!camera || leaving) return;
+      const pressed = (event.target as Element).closest<SVGElement>(
+        "[data-place]"
+      );
+      const place = places(plan).find(
+        (place) => shownAt(place) === pressed?.dataset.place
+      );
+      const from = position;
+      if (place) {
+        position = place.front;
+        angle = angleTo({
+          x: place.drawing.x + place.drawing.width / 2 - position.x,
+          y: place.drawing.y + place.drawing.height / 2 - position.y,
+        });
+      } else {
+        const { left, top } = drawing.getBoundingClientRect();
+        const point = { x: event.clientX - left, y: event.clientY - top };
+        position = nearestFloor(plan, toPlan(camera, viewSize(), point));
+      }
+      if (reducedMotion.matches) return;
+      pop(
+        burstRef.current!,
+        visitorRef.current!.firstElementChild as SVGGElement,
+        from
+      );
     }
 
     function onKeyDown(event: KeyboardEvent) {
@@ -220,7 +270,10 @@ export function FloorPlan({
       heldKeys.add(event.code);
     }
     const onKeyUp = (event: KeyboardEvent) => heldKeys.delete(event.code);
-    const stop = () => heldKeys.clear();
+    const stop = () => {
+      heldKeys.clear();
+      drag.end();
+    };
     // The browser can bring this page back as it was left, in the middle of an approach.
     const resume = (event: PageTransitionEvent) => {
       if (!event.persisted) return;
@@ -229,26 +282,40 @@ export function FloorPlan({
       stop();
     };
     const remember = () => rememberPosition(position);
+    /** Gives the place of an open card to the direct list. */
+    const makeRoom = (event: Event) => {
+      const { newState } = event as ToggleEvent;
+      const opensList =
+        newState === "open" && (event.target as Element).matches("[popover]");
+      if (opensList && openCard) cardActionsRef.current!.close();
+    };
 
+    drawing.addEventListener("click", onClick);
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", stop);
+    // The event does not bubble.
+    window.addEventListener("beforetoggle", makeRoom, true);
     window.addEventListener("pagehide", remember);
     window.addEventListener("pageshow", resume);
     return () => {
       cancelAnimationFrame(frame);
       approach?.stop();
+      drag.dispose();
+      drawing.removeEventListener("click", onClick);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", stop);
+      window.removeEventListener("beforetoggle", makeRoom, true);
       window.removeEventListener("pagehide", remember);
       window.removeEventListener("pageshow", resume);
       remember();
     };
   }, [plan, router]);
 
+  // No scrolling or zooming by touch, also from the title block: a zoomed page could not be zoomed out on the plan.
   return (
-    <div className="relative grid h-dvh grid-rows-[minmax(0,1fr)_auto] overflow-clip bg-sheet">
+    <div className="relative grid h-full min-w-0 touch-none grid-rows-[minmax(0,1fr)_auto] overflow-clip bg-sheet">
       <div
         ref={planRef}
         tabIndex={0}
@@ -261,9 +328,10 @@ export function FloorPlan({
         <svg
           ref={drawingRef}
           viewBox={`${-SHEET_MARGIN} ${-SHEET_MARGIN} ${plan.width + 2 * SHEET_MARGIN} ${plan.height + 2 * SHEET_MARGIN}`}
-          className="absolute size-full"
+          className="absolute size-full cursor-crosshair select-none"
         >
-          <PlanDrawing plan={plan} works={works} exhibits={exhibits} />
+          <PlanDrawing plan={plan} topics={topics} exhibits={exhibits} />
+          <Burst ref={burstRef} />
           <g
             ref={visitorRef}
             transform={`translate(${plan.entrance.x} ${plan.entrance.y})`}
@@ -274,11 +342,12 @@ export function FloorPlan({
         {/* Always present, so it is already in place when a prompt appears. */}
         <div
           ref={promptRef}
+          data-accent={topicNearby?.accent}
           className={twcn("absolute top-0 left-0", card && "invisible")}
         >
-          {workNearby && (
-            <WorkPrompt
-              work={workNearby}
+          {topicNearby && !exhibitNearby && (
+            <PagePrompt
+              topic={topicNearby}
               onOpen={() => approachRef.current?.()}
             />
           )}
@@ -291,15 +360,15 @@ export function FloorPlan({
         </div>
       </div>
       <ExhibitList
-        works={works}
+        topics={topics}
         onOpen={(id) => cardActionsRef.current?.open(id)}
       />
-      {works.map((work) =>
-        work.exhibits.map((exhibit) => (
+      {topics.map((topic) =>
+        topic.exhibits.map((exhibit) => (
           <ExhibitCard
             key={exhibit.id}
             exhibit={exhibit}
-            workTitle={work.title.ko}
+            topicTitle={topic.title.ko}
             side={card?.id === exhibit.id ? card.side : undefined}
             onClose={() => cardActionsRef.current?.close()}
           />

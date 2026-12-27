@@ -1,4 +1,40 @@
-@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css");
+@import "./fonts.css";
+
+/*
+ * What macOS and iOS show until the brand fonts arrive, scaled so that ordinary
+ * Korean text keeps its width and height. Other systems use their own Korean font.
+ */
+@font-face {
+  font-family: "Exhibition Body Fallback";
+  font-weight: 400;
+  src: local("AppleSDGothicNeo-Regular");
+  size-adjust: 104.4%;
+  ascent-override: 92.9%;
+  descent-override: 27%;
+}
+@font-face {
+  font-family: "Exhibition Body Fallback";
+  font-weight: 700;
+  src: local("AppleSDGothicNeo-Bold");
+  size-adjust: 104.4%;
+  ascent-override: 92.9%;
+  descent-override: 27%;
+}
+@font-face {
+  font-family: "Exhibition Display Fallback";
+  font-weight: 800 900;
+  src: local("AppleSDGothicNeo-ExtraBold"), local("AppleSDGothicNeo-Bold");
+  size-adjust: 109.6%;
+  ascent-override: 85.8%;
+  descent-override: 15.1%;
+}
+@font-face {
+  font-family: "Exhibition Quotation Fallback";
+  src: local("AppleSDGothicNeo-Regular");
+  size-adjust: 111.6%;
+  ascent-override: 71.7%;
+  descent-override: 17.9%;
+}
 
 /* The owner's palette. Only the roles below refer to it; components use the roles. */
 :root {
@@ -7,6 +43,20 @@
   --palette-blue: #2f5bff;
   --palette-orange: #ff5c35;
   --palette-lime: #d4ff3a;
+}
+
+/* Each Main Work's Gallery wears one accent. Text on it keeps enough contrast to read. */
+[data-accent="blue"] {
+  --color-accent: var(--palette-blue);
+  --color-on-accent: var(--palette-paper);
+}
+[data-accent="orange"] {
+  --color-accent: var(--palette-orange);
+  --color-on-accent: var(--palette-ink);
+}
+[data-accent="lime"] {
+  --color-accent: var(--palette-lime);
+  --color-on-accent: var(--palette-ink);
 }
 
 @theme {
@@ -23,7 +73,7 @@
     var(--palette-ink) 68%,
     var(--palette-paper)
   );
-  /* The accent of the Gallery on show. */
+  /* The accent of the Gallery on show. `data-accent` changes it. */
   --color-accent: var(--palette-blue);
   --color-on-accent: var(--palette-paper);
   --color-visitor: var(--palette-orange);
@@ -31,12 +81,23 @@
   --color-notice: var(--palette-lime);
   --color-on-notice: var(--palette-ink);
 
+  /* The brand's fonts by role. Text is set in the body font unless it says otherwise. */
   --font-sans:
-    "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont,
-    system-ui, Roboto, "Helvetica Neue", "Segoe UI", "Apple SD Gothic Neo",
-    "Noto Sans KR", "Malgun Gothic", "Apple Color Emoji", "Segoe UI Emoji",
-    "Segoe UI Symbol", sans-serif;
-  --font-sans--font-feature-settings: "cv11";
+    "Exhibition Body", "Exhibition Body Fallback", system-ui,
+    "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", sans-serif;
+  /* Titles and large figures: Latin at 700, Korean at 800 or 900. */
+  --font-display:
+    "Exhibition Latin Display", "Exhibition Korean Display",
+    "Exhibition Display Fallback", system-ui, "Apple SD Gothic Neo",
+    "Noto Sans KR", "Malgun Gothic", sans-serif;
+  /* Quotations only. */
+  --font-quotation:
+    "Exhibition Quotation", "Exhibition Quotation Fallback", "Noto Serif KR",
+    Batang, serif;
+  /* Dimensions, sheet numbers and code, at 400. Korean falls back to the body font. */
+  --font-mono:
+    "Exhibition Mono", ui-monospace, Menlo, Consolas, "Exhibition Body",
+    monospace;
 }
 
 @import "tailwindcss";

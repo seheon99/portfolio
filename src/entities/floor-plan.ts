@@ -1,4 +1,10 @@
-import type { Exhibit, Work } from "./work";
+import {
+  machineRoom,
+  mainWorks,
+  subWorks,
+  type Exhibit,
+  type Topic,
+} from "./work";
 
 export interface Point {
   x: number;
@@ -14,20 +20,22 @@ export interface Room extends Rect {
   name: string;
 }
 
-/** A Work's place in its Gallery. */
-export interface WorkPlace {
-  workId: Work["id"];
-  /** The main drawing, which stands in the room and cannot be walked through. */
+/** Where something is shown, and where to look at it from. */
+interface Place {
+  /** The drawing or panel, which stands in the room and cannot be walked through. */
   drawing: Rect;
   /** Where a visitor stands to look at it. */
   front: Point;
 }
 
+/** A Work's place in its Gallery, or the place of the Machine Room's topic. */
+export interface WorkPlace extends Place {
+  workId: Topic["id"];
+}
+
 /** An Exhibit's place in a room. */
-export interface ExhibitPlace {
+export interface ExhibitPlace extends Place {
   exhibitId: Exhibit["id"];
-  /** The panel, which stands in the room and cannot be walked through. */
-  drawing: Rect;
 }
 
 export interface FloorPlan extends Pick<Rect, "width" | "height"> {
@@ -37,6 +45,8 @@ export interface FloorPlan extends Pick<Rect, "width" | "height"> {
   walls: readonly Rect[];
   workPlaces: readonly WorkPlace[];
   exhibitPlaces: readonly ExhibitPlace[];
+  /** The corners of the suggested way from the entrance to the way out. */
+  route: readonly Point[];
 }
 
 /** Plan units in one metre. */
@@ -45,54 +55,190 @@ export const METRE = 50;
 /** Half a wall's thickness, so walls sit centred on the edges of rooms. */
 const HALF_WALL = 7;
 
+interface Doorway {
+  /** The middle of the opening, along the wall. */
+  at: number;
+  width: number;
+}
+
+const horizontalWall = (
+  y: number,
+  from: number,
+  to: number,
+  ...doorways: Doorway[]
+): Rect[] =>
+  stretches(from, to, doorways).map(([start, end]) => ({
+    x: start,
+    y: y - HALF_WALL,
+    width: end - start,
+    height: 2 * HALF_WALL,
+  }));
+
+const verticalWall = (
+  x: number,
+  from: number,
+  to: number,
+  ...doorways: Doorway[]
+): Rect[] =>
+  stretches(from, to, doorways).map(([start, end]) => ({
+    x: x - HALF_WALL,
+    y: start,
+    width: 2 * HALF_WALL,
+    height: end - start,
+  }));
+
+/** The parts of a wall between its doorways, given in order. */
+function stretches(from: number, to: number, doorways: Doorway[]) {
+  const ends = doorways.flatMap(({ at, width }) => [
+    at - width / 2,
+    at + width / 2,
+  ]);
+  const starts = [from, ...ends.filter((_, i) => i % 2 === 1)];
+  const stops = [...ends.filter((_, i) => i % 2 === 0), to];
+  return starts.map((start, i) => [start, stops[i]]);
+}
+
+/*
+ * The route goes east through the north row and comes back west through the south row:
+ *
+ *   entrance   Main Work 1   Main Work 2   Main Work 3
+ *   Machine Room +
+ *   way out    Sub Works     Main Work 5   Main Work 4
+ */
+const WIDTH = 2200;
+const HEIGHT = 1100;
+/** The wall between the two rows. */
+const MIDDLE = 500;
+/** The line the route follows through each row. */
+const NORTH_AISLE = 290;
+const SOUTH_AISLE = 840;
+/** The wall between the Machine Room and the way out. */
+const MACHINE_ROOM_SOUTH = 770;
+
+/** On the route. */
+const DOOR = 120;
+/** Beside the route, from the north row straight to the south row. */
+const SIDE_DOOR = 80;
+/** The way into the Machine Room. */
+const SMALL_DOOR = 60;
+
+/** The room of each Main Work and the place of its drawing, in the order of the route. */
+const mainGalleries: readonly (Rect & Place)[] = [
+  ...[400, 1000, 1600].map((x) => ({
+    ...{ x, y: 0, width: 600, height: MIDDLE },
+    drawing: { x: x + 200, y: 90, width: 200, height: 110 },
+    front: { x: x + 300, y: 270 },
+  })),
+  ...[1600, 1000].map((x) => ({
+    ...{ x, y: MIDDLE, width: 600, height: HEIGHT - MIDDLE },
+    drawing: { x: x + 200, y: 925, width: 200, height: 110 },
+    front: { x: x + 300, y: 835 },
+  })),
+];
+
+/** The places in the Sub Works' Gallery, on both sides of the route. */
+const subWorkPlaces: readonly Place[] = [
+  ...[440, 640].map((x) => ({
+    drawing: { x, y: 600, width: 140, height: 77 },
+    front: { x: x + 70, y: 720 },
+  })),
+  ...[440, 630, 820].map((x) => ({
+    drawing: { x, y: 960, width: 140, height: 77 },
+    front: { x: x + 70, y: 890 },
+  })),
+];
+
 export const floorPlan: FloorPlan = {
-  width: 1000,
-  height: 500,
-  entrance: { x: 80, y: 290 },
+  width: WIDTH,
+  height: HEIGHT,
+  entrance: { x: 80, y: NORTH_AISLE },
   rooms: [
-    { name: "입구", x: 0, y: 0, width: 400, height: 500 },
-    { name: "스톡스푼 전시실", x: 400, y: 0, width: 600, height: 500 },
+    { name: "입구", x: 0, y: 0, width: 400, height: MIDDLE },
+    ...mainWorks.map(({ title }, i) => {
+      const { x, y, width, height } = mainGalleries[i];
+      return { name: `${title.ko} 전시실`, x, y, width, height };
+    }),
+    {
+      name: "서브 작품 전시실",
+      ...{ x: 400, y: MIDDLE, width: 600, height: HEIGHT - MIDDLE },
+    },
+    {
+      name: machineRoom.title.ko,
+      ...{ x: 0, y: MIDDLE, width: 400, height: MACHINE_ROOM_SOUTH - MIDDLE },
+    },
+    // The exit will stand here.
+    {
+      name: "나가는 길",
+      x: 0,
+      y: MACHINE_ROOM_SOUTH,
+      width: 400,
+      height: HEIGHT - MACHINE_ROOM_SOUTH,
+    },
   ],
   walls: [
     // Outer walls
-    {
-      x: -HALF_WALL,
-      y: -HALF_WALL,
-      width: 1000 + 2 * HALF_WALL,
-      height: 2 * HALF_WALL,
-    },
-    {
-      x: -HALF_WALL,
-      y: 500 - HALF_WALL,
-      width: 1000 + 2 * HALF_WALL,
-      height: 2 * HALF_WALL,
-    },
-    { x: -HALF_WALL, y: 0, width: 2 * HALF_WALL, height: 500 },
-    { x: 1000 - HALF_WALL, y: 0, width: 2 * HALF_WALL, height: 500 },
-    // Between the entrance and the 스톡스푼 Gallery, with a doorway in line with the entrance
-    { x: 400 - HALF_WALL, y: 0, width: 2 * HALF_WALL, height: 230 },
-    { x: 400 - HALF_WALL, y: 350, width: 2 * HALF_WALL, height: 150 },
+    ...horizontalWall(0, -HALF_WALL, WIDTH + HALF_WALL),
+    ...horizontalWall(HEIGHT, -HALF_WALL, WIDTH + HALF_WALL),
+    ...verticalWall(0, 0, HEIGHT),
+    ...verticalWall(WIDTH, 0, HEIGHT),
+    // Between the rows: two side doors to skip ahead, then the turn of the route
+    ...horizontalWall(
+      MIDDLE,
+      0,
+      WIDTH,
+      { at: 900, width: SIDE_DOOR },
+      { at: 1500, width: SIDE_DOOR },
+      { at: 1900, width: DOOR }
+    ),
+    ...[400, 1000, 1600].flatMap((x) =>
+      verticalWall(x, 0, MIDDLE, { at: NORTH_AISLE, width: DOOR })
+    ),
+    ...[1000, 1600].flatMap((x) =>
+      verticalWall(x, MIDDLE, HEIGHT, { at: SOUTH_AISLE, width: DOOR })
+    ),
+    ...verticalWall(
+      400,
+      MIDDLE,
+      HEIGHT,
+      { at: 720, width: SMALL_DOOR },
+      { at: SOUTH_AISLE, width: DOOR }
+    ),
+    ...horizontalWall(MACHINE_ROOM_SOUTH, 0, 400),
   ],
   workPlaces: [
+    ...mainWorks.map(({ id }, i) => {
+      const { drawing, front } = mainGalleries[i];
+      return { workId: id, drawing, front };
+    }),
+    ...subWorks.map(({ id }, i) => ({ workId: id, ...subWorkPlaces[i] })),
     {
-      workId: "stockspoon",
-      drawing: { x: 600, y: 90, width: 200, height: 110 },
-      front: { x: 700, y: 270 },
+      workId: machineRoom.id,
+      drawing: { x: 110, y: 570, width: 140, height: 77 },
+      front: { x: 180, y: 700 },
     },
   ],
   exhibitPlaces: [
-    // A row up to the east wall, without a gap a visitor could get caught in
+    // A row from the west wall to the side door, without a gap a visitor could get caught in
     {
       exhibitId: "stockspoon-team",
-      drawing: { x: 520, y: 440, width: 220, height: 44 },
+      drawing: { x: 420, y: 440, width: 205, height: 44 },
+      front: { x: 520, y: 400 },
     },
     {
       exhibitId: "stockspoon-role",
-      drawing: { x: 760, y: 440, width: 220, height: 44 },
+      drawing: { x: 645, y: 440, width: 205, height: 44 },
+      front: { x: 750, y: 400 },
     },
     {
       exhibitId: "stockspoon-technology",
       drawing: { x: 900, y: 30, width: 70, height: 160 },
+      front: { x: 935, y: 235 },
     },
+  ],
+  route: [
+    { x: 80, y: NORTH_AISLE },
+    { x: 1900, y: NORTH_AISLE },
+    { x: 1900, y: SOUTH_AISLE },
+    { x: 80, y: SOUTH_AISLE },
   ],
 };

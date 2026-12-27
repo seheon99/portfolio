@@ -1,30 +1,30 @@
 import Link from "next/link";
 
-import { workPath, type Exhibit, type Work } from "@/entities/work";
+import { topicPath, type Exhibit, type Topic } from "@/entities/work";
 
 import { KeyHint } from "./key-hint";
 
 const promptClassName =
-  "flex min-h-11 cursor-pointer items-center gap-3 bg-accent px-4 text-sm font-bold whitespace-nowrap text-on-accent focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-line";
+  "flex min-h-11 cursor-pointer items-center gap-3 border-2 border-line bg-accent px-4 text-sm font-bold whitespace-nowrap text-on-accent focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-line";
 
-/** Invites the visitor to open the Work nearby. It is a link, so it also opens in a new tab. */
-export function WorkPrompt({
-  work,
+/** Invites the visitor to open the page of the Work or Machine Room topic nearby. It is a link, so it also opens in a new tab. */
+export function PagePrompt({
+  topic,
   onOpen,
 }: {
-  work: Work;
+  topic: Topic;
   onOpen: () => void;
 }) {
   return (
     <Link
-      href={workPath(work.id)}
+      href={topicPath(topic.id)}
       onNavigate={(event) => {
         event.preventDefault();
         onOpen();
       }}
       className={promptClassName}
     >
-      <Invitation to={work.title.ko} />
+      <Invitation to={topic.title.ko} />
     </Link>
   );
 }
