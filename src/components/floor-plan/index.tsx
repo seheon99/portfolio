@@ -28,11 +28,12 @@ import { ExhibitCard, type CardSide } from "./exhibit-card";
 import { ExhibitList } from "./exhibit-list";
 import { PlanDrawing, SHEET_MARGIN } from "./plan-drawing";
 import { Burst, pop } from "./pop";
-import { ExhibitPrompt, PagePrompt } from "./prompt";
+import { ExhibitPrompt, ExitPrompt, PagePrompt } from "./prompt";
 import { TitleBlock } from "./title-block";
 import { recallPosition, rememberPosition } from "./visit";
 import { Visitor } from "./visitor";
 import {
+  exitNear,
   headingOf,
   isWalkingKey,
   nearestFloor,
@@ -44,6 +45,7 @@ import {
 } from "./walk";
 
 export { Arrival } from "./arrival";
+export { SeenWork } from "./seen";
 
 /** The brand's bold motion. */
 const approachMotion = { duration: 0.36, ease: [0.7, 0, 0.2, 1] as const };
@@ -65,6 +67,7 @@ export function FloorPlan({
   const burstRef = useRef<SVGGElement>(null);
   const promptRef = useRef<HTMLDivElement>(null);
   const approachRef = useRef<() => void>(undefined);
+  const leaveRef = useRef<() => void>(undefined);
   const cardActionsRef = useRef<{
     open: (id: Exhibit["id"]) => void;
     close: () => void;
@@ -72,6 +75,7 @@ export function FloorPlan({
   const router = useRouter();
   const [room, setRoom] = useState(() => roomAt(plan, plan.entrance));
   const [nearby, setNearby] = useState<WorkPlace | ExhibitPlace>();
+  const [atExit, setAtExit] = useState(false);
   const [card, setCard] = useState<{ id: Exhibit["id"]; side: CardSide }>();
   const exhibits = useMemo(() => topics.flatMap((t) => t.exhibits), [topics]);
   const topicNearby =
@@ -123,6 +127,7 @@ export function FloorPlan({
       setRoom(roomAt(plan, position));
       const place = placeNear(plan, position);
       setNearby(place);
+      setAtExit(exitNear(plan, position));
       if (openCard && position !== openCard.openedAt) {
         const isNearCard =
           place && "exhibitId" in place && place.exhibitId === openCard.id;
@@ -176,6 +181,13 @@ export function FloorPlan({
       });
     };
 
+    /** Leaves the exhibition for the page that ends the visit. */
+    leaveRef.current = () => {
+      if (leaving || openCard) return;
+      leaving = true;
+      router.push("/exhibition/exit");
+    };
+
     cardActionsRef.current = {
       open(id) {
         if (leaving) return;
@@ -206,8 +218,10 @@ export function FloorPlan({
 
     /** Opens the page of the Work or the card of the Exhibit nearby. */
     function openNearby() {
+      if (openCard) return;
+      if (exitNear(plan, position)) return leaveRef.current!();
       const place = placeNear(plan, position);
-      if (!place || openCard) return;
+      if (!place) return;
       if ("workId" in place) approachRef.current!();
       else cardActionsRef.current!.open(place.exhibitId);
     }
@@ -374,6 +388,7 @@ export function FloorPlan({
               onOpen={() => cardActionsRef.current?.open(exhibitNearby.id)}
             />
           )}
+          {atExit && <ExitPrompt onOpen={() => leaveRef.current?.()} />}
         </div>
       </div>
       <ExhibitList

@@ -813,6 +813,143 @@ test.describe("the whole route", () => {
   });
 });
 
+test.describe("leaving the exhibition", () => {
+  const farewell = "지금까지 유세헌이었습니다. 안녕히 가세요.";
+  const nothingSeen = "아직 본 작품이 없습니다.";
+  const exitDrawing = (page: Page) => page.getByRole("img", { name: "출구" });
+  const exitPrompt = (page: Page) => page.getByRole("link", { name: "나가기" });
+  const seenWorks = (page: Page) => page.getByRole("list", { name: "본 작품" });
+  const startAgain = (page: Page) =>
+    page.getByRole("link", { name: "처음부터 다시 보기" });
+
+  /**
+   * From the first Main Work to the exit: teleports to its front, walks east and south through its
+   * side door, teleports beside the Sub Works, then walks west through the doorway. Walking depends on
+   * the frame rate, so a failed attempt starts again from the front of the first Work.
+   */
+  async function walkToExit(page: Page) {
+    await expect(async () => {
+      // Teleports to the front of the first Main Work, without opening it. Its top edge is closer
+      // to the floor behind the Work than to its front. The camera may still be easing.
+      const drawing = (await workDrawing(page).boundingBox())!;
+      await page.mouse.click(drawing.x + drawing.width / 2, drawing.y + 2);
+      await expect(prompt(page)).toBeVisible({ timeout: 2_000 });
+      await walkFor(page, 650, "d");
+      await holdUntil(page, "s", currentRoom(page), "그 외 작품 전시실");
+
+      // A raw click, as the camera is still easing and a locator would wait for it to settle.
+      const dusk = (await page
+        .getByRole("img", { name: /DUSK 도면/ })
+        .boundingBox())!;
+      await page.mouse.click(dusk.x + dusk.width / 2, dusk.y + dusk.height / 2);
+      await expect(prompt(page, "DUSK")).toBeVisible({ timeout: 500 });
+      await walkFor(page, 400, "s");
+
+      await holdUntil(page, "a", exitPrompt(page));
+    }).toPass({ timeout: 40_000 });
+  }
+
+  /** Holds a key until the check shows, then lets it go, even when the check fails. */
+  async function holdUntil(
+    page: Page,
+    key: string,
+    check: Locator,
+    text?: string
+  ) {
+    await page.keyboard.down(key);
+    try {
+      if (text) await expect(check).toHaveText(text, { timeout: 4_000 });
+      else await expect(check).toBeVisible({ timeout: 4_000 });
+    } finally {
+      await page.keyboard.up(key);
+    }
+  }
+
+  /** Opens the first Main Work from the direct list, then returns; the visitor is still at the entrance. */
+  async function visitFirstWorkFromList(page: Page) {
+    await page
+      .getByRole("navigation", { name: "작품 목록" })
+      .getByRole("link", { name: "스톡스푼", exact: true })
+      .click();
+    await expect(page).toHaveURL("/works/stockspoon");
+    await page.getByRole("link", { name: "전시장으로 돌아가기" }).click();
+    await expect(page).toHaveURL("/exhibition");
+  }
+
+  test("the exit is marked on the floor plan", async ({ page }) => {
+    await page.goto("/exhibition");
+    await walkToExit(page);
+
+    await expect(exitDrawing(page)).toBeVisible();
+  });
+
+  test("leaving before any Work was seen says goodbye", async ({ page }) => {
+    await page.goto("/exhibition");
+    await walkToExit(page);
+    await page.keyboard.press("Enter");
+
+    await expect(page).toHaveURL("/exhibition/exit");
+    await expect(page.getByText(farewell)).toBeVisible();
+    await expect(page.getByText(nothingSeen)).toBeVisible();
+  });
+
+  test("leaving after one Work lists that Work and links out", async ({
+    page,
+  }) => {
+    await page.goto("/exhibition");
+    await visitFirstWorkFromList(page);
+    await walkToExit(page);
+    await page.keyboard.press("Enter");
+
+    await expect(page).toHaveURL("/exhibition/exit");
+    await expect(page.getByText(farewell)).toBeVisible();
+    await expect(seenWorks(page).getByRole("listitem")).toHaveCount(1);
+    await expect(
+      seenWorks(page).getByRole("link", { name: "스톡스푼" })
+    ).toBeVisible();
+    await expect(page.getByRole("link", { name: "GitHub" })).toHaveAttribute(
+      "href",
+      "https://github.com/seheon99"
+    );
+    await expect(page.getByRole("link", { name: "블로그" })).toHaveAttribute(
+      "href",
+      "https://blog.seheon.kr"
+    );
+    await expect(
+      page.getByRole("link", { name: "seheonyu99@gmail.com" })
+    ).toHaveAttribute("href", "mailto:seheonyu99@gmail.com");
+  });
+
+  test("a Work opened by a shared link is listed", async ({ page }) => {
+    await page.goto("/works/simjang");
+    // Leaving the Work page by its link proves the page is ready, so the Work is already recorded.
+    await page.getByRole("link", { name: "전시장으로 돌아가기" }).click();
+    await expect(page).toHaveURL("/exhibition");
+    await page.goto("/exhibition/exit");
+
+    await expect(
+      seenWorks(page).getByRole("link", { name: "심장" })
+    ).toBeVisible();
+  });
+
+  test("starting again returns to the entrance and clears the Works seen", async ({
+    page,
+  }) => {
+    await page.goto("/exhibition");
+    await visitFirstWorkFromList(page);
+    await walkToExit(page);
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL("/exhibition/exit");
+
+    await startAgain(page).click();
+
+    await expect(page).toHaveURL("/exhibition");
+    await expect(currentRoom(page)).toHaveText("입구");
+    await page.goto("/exhibition/exit");
+    await expect(page.getByText(nothingSeen)).toBeVisible();
+  });
+});
+
 test.describe("the direct list", () => {
   const list = (page: Page) =>
     page.getByRole("navigation", { name: "작품 목록" });

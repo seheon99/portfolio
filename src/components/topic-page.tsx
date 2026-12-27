@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 import Link from "next/link";
 
-import { Arrival } from "@/components/floor-plan";
+import { Arrival, SeenWork } from "@/components/floor-plan";
 import { SampleDrawing } from "@/components/sample-drawing";
 import { floorPlan } from "@/entities/floor-plan";
 import type { Topic } from "@/entities/work";
@@ -17,6 +17,8 @@ export function TopicPage({ topic }: { topic: Topic }) {
   return (
     <main className="min-h-dvh bg-sheet text-content">
       <Arrival plan={floorPlan} workId={topic.id} />
+      {/* The Machine Room is not a Work, so it is not recorded as seen. */}
+      {"kind" in topic && <SeenWork workId={topic.id} />}
       <nav
         aria-label="전시장"
         className="sticky top-0 z-10 border-b border-line bg-sheet"
