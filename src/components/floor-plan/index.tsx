@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 
 import type { FloorPlan as Plan, Point } from "@/entities/floor-plan";
-import { workPath, type Work } from "@/entities/work";
+import { topicPath, type Topic } from "@/entities/work";
 
 import {
   cameraCloseTo,
@@ -40,13 +40,13 @@ const approachMotion = { duration: 0.36, ease: [0.7, 0, 0.2, 1] as const };
 
 const angleTo = ({ x, y }: Point) => (Math.atan2(y, x) * 180) / Math.PI;
 
-/** Walking, walls, the view and what is near the visitor. Pages only hand it the plan and the Works. */
+/** Walking, walls, the view and what is near the visitor. Pages only hand it the plan and what is on show. */
 export function FloorPlan({
   plan,
-  works,
+  topics,
 }: {
   plan: Plan;
-  works: readonly Work[];
+  topics: readonly Topic[];
 }) {
   const helpId = useId();
   const areaRef = useRef<HTMLDivElement>(null);
@@ -57,8 +57,8 @@ export function FloorPlan({
   const approachRef = useRef<() => void>(undefined);
   const router = useRouter();
   const [room, setRoom] = useState(() => roomAt(plan, plan.entrance));
-  const [nearbyId, setNearbyId] = useState<Work["id"]>();
-  const nearby = works.find((work) => work.id === nearbyId);
+  const [nearbyId, setNearbyId] = useState<Topic["id"]>();
+  const nearby = topics.find((topic) => topic.id === nearbyId);
 
   // A layout effect, so a returning visitor never sees the plan from the entrance first.
   useLayoutEffect(() => {
@@ -120,7 +120,7 @@ export function FloorPlan({
       const place = workPlaceNear(plan, position);
       if (!place || !camera || leaving) return;
       leaving = true;
-      const open = () => router.push(workPath(place.workId));
+      const open = () => router.push(topicPath(place.workId));
       if (reducedMotion.matches) return open();
       setNearbyId(undefined);
       const from = camera;
@@ -171,9 +171,10 @@ export function FloorPlan({
       if (event.ctrlKey || event.metaKey || event.altKey) return stop();
       const isEnter = event.code === "Enter" || event.code === "NumpadEnter";
       if (event.code === "KeyE" || isEnter) {
-        // Enter on a focused link already follows that link.
-        const followsLink = isEnter && (event.target as Element).closest("a");
-        if (!event.repeat && !followsLink) approachRef.current?.();
+        // Enter on a focused link or button already works that control.
+        const usesControl =
+          isEnter && (event.target as Element).closest("a, button");
+        if (!event.repeat && !usesControl) approachRef.current?.();
         return;
       }
       if (!isWalkingKey(event.code)) return;
@@ -216,7 +217,7 @@ export function FloorPlan({
 
   // No scrolling or zooming by touch, also from the title block: a zoomed page could not be zoomed out on the plan.
   return (
-    <div className="grid h-dvh touch-none grid-rows-[minmax(0,1fr)_auto] overflow-clip bg-sheet">
+    <div className="grid h-full min-w-0 touch-none grid-rows-[minmax(0,1fr)_auto] overflow-clip bg-sheet">
       <div
         ref={areaRef}
         tabIndex={0}
@@ -231,7 +232,7 @@ export function FloorPlan({
           viewBox={`${-SHEET_MARGIN} ${-SHEET_MARGIN} ${plan.width + 2 * SHEET_MARGIN} ${plan.height + 2 * SHEET_MARGIN}`}
           className="absolute size-full cursor-crosshair select-none"
         >
-          <PlanDrawing plan={plan} works={works} />
+          <PlanDrawing plan={plan} topics={topics} />
           <Burst ref={burstRef} />
           <g
             ref={visitorRef}
@@ -243,7 +244,7 @@ export function FloorPlan({
         {/* Always present, so it is already in place when a prompt appears. */}
         <div ref={promptRef} className="absolute top-0 left-0">
           {nearby && (
-            <Prompt work={nearby} onOpen={() => approachRef.current?.()} />
+            <Prompt topic={nearby} onOpen={() => approachRef.current?.()} />
           )}
         </div>
       </div>

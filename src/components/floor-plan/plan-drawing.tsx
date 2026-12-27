@@ -1,7 +1,7 @@
 import { memo } from "react";
 
-import { METRE, type FloorPlan } from "@/entities/floor-plan";
-import type { Work } from "@/entities/work";
+import { METRE, type FloorPlan, type Point } from "@/entities/floor-plan";
+import type { Topic } from "@/entities/work";
 
 import { SampleDrawing } from "../sample-drawing";
 
@@ -11,12 +11,12 @@ export const SHEET_MARGIN = 100;
 /** The still part of the floor plan. It never changes while the visitor walks. */
 export const PlanDrawing = memo(function PlanDrawing({
   plan,
-  works,
+  topics,
 }: {
   plan: FloorPlan;
-  works: readonly Work[];
+  topics: readonly Topic[];
 }) {
-  const { width, height, entrance, rooms, walls, workPlaces } = plan;
+  const { width, height, entrance, rooms, walls, workPlaces, route } = plan;
   const columns = edges(rooms.flatMap((r) => [r.x, r.x + r.width]));
   const rows = edges(rooms.flatMap((r) => [r.y, r.y + r.height]));
 
@@ -53,6 +53,8 @@ export const PlanDrawing = memo(function PlanDrawing({
           </g>
         ))}
 
+        <Route points={route} />
+
         {walls.map((wall, i) => (
           <rect key={i} {...wall} className="fill-line stroke-none" />
         ))}
@@ -74,28 +76,43 @@ export const PlanDrawing = memo(function PlanDrawing({
         ))}
       </g>
 
-      {workPlaces.map(({ workId, drawing }) => {
-        const work = works.find((w) => w.id === workId);
-        if (!work) return null;
+      {workPlaces.map(({ workId, drawing, front }) => {
+        const topic = topics.find((t) => t.id === workId);
+        if (!topic) return null;
         return (
           <g
             key={workId}
+            data-accent={topic.accent}
             data-work={workId}
             pointerEvents="all"
             className="cursor-pointer"
           >
+            {topic.accent && (
+              <rect
+                x={drawing.x - 14}
+                y={drawing.y - 14}
+                width={drawing.width + 28}
+                height={drawing.height + 28}
+                className="fill-accent stroke-none"
+              />
+            )}
             <svg {...drawing}>
-              <SampleDrawing title={work.title.ko} />
+              <SampleDrawing title={topic.title.ko} />
             </svg>
             <rect {...drawing} strokeWidth="2.4" />
             <text
               aria-hidden
               x={drawing.x + drawing.width / 2}
-              y={drawing.y - 14}
+              y={
+                // On the side away from the visitor, who would stand on it.
+                front.y > drawing.y
+                  ? drawing.y - 24
+                  : drawing.y + drawing.height + 38
+              }
               textAnchor="middle"
               className="fill-content stroke-none font-display text-[18px] font-extrabold"
             >
-              {work.title.ko}
+              {topic.title.ko}
             </text>
           </g>
         );
@@ -103,6 +120,33 @@ export const PlanDrawing = memo(function PlanDrawing({
     </g>
   );
 });
+
+/** The suggested way through the exhibition, with an arrow halfway along each part. */
+function Route({ points }: { points: readonly Point[] }) {
+  return (
+    <>
+      <path
+        d={`M${points.map(({ x, y }) => `${x} ${y}`).join("L")}`}
+        className="stroke-content-soft"
+        strokeDasharray="2 10"
+        strokeWidth="2"
+      />
+      {points.slice(1).map((to, i) => {
+        const from = points[i];
+        const angle =
+          (Math.atan2(to.y - from.y, to.x - from.x) * 180) / Math.PI;
+        return (
+          <path
+            key={i}
+            d="M-7-8l14 8-14 8z"
+            transform={`translate(${(from.x + to.x) / 2} ${(from.y + to.y) / 2}) rotate(${angle})`}
+            className="fill-line stroke-none"
+          />
+        );
+      })}
+    </>
+  );
+}
 
 const gridLine = {
   className: "stroke-content-soft",

@@ -62,7 +62,7 @@ test.describe("brand fonts", () => {
         fonts: ["Exhibition Korean Display"],
       },
       {
-        text: page.getByText("여기에 이 작품이 다룬 문제를 씁니다."),
+        text: page.getByText("여기에 다룬 문제를 씁니다."),
         fonts: ["Exhibition Body"],
       },
       {

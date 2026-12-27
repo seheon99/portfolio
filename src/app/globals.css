@@ -45,6 +45,20 @@
   --palette-lime: #d4ff3a;
 }
 
+/* Each Main Work's Gallery wears one accent. Text on it keeps enough contrast to read. */
+[data-accent="blue"] {
+  --color-accent: var(--palette-blue);
+  --color-on-accent: var(--palette-paper);
+}
+[data-accent="orange"] {
+  --color-accent: var(--palette-orange);
+  --color-on-accent: var(--palette-ink);
+}
+[data-accent="lime"] {
+  --color-accent: var(--palette-lime);
+  --color-on-accent: var(--palette-ink);
+}
+
 @theme {
   --color-sheet: var(--palette-paper);
   --color-line: var(--palette-ink);
@@ -59,7 +73,7 @@
     var(--palette-ink) 68%,
     var(--palette-paper)
   );
-  /* The accent of the Gallery on show. */
+  /* The accent of the Gallery on show. `data-accent` changes it. */
   --color-accent: var(--palette-blue);
   --color-on-accent: var(--palette-paper);
   --color-visitor: var(--palette-orange);

@@ -87,13 +87,16 @@ export function nearestFloor(plan: FloorPlan, to: Point): Point {
 export const roomAt = (plan: FloorPlan, at: Point) =>
   plan.rooms.find((room) => distanceTo(room, at) === 0) ?? plan.rooms[0];
 
-/** The Work the visitor stands near, in the same room. */
+/** The nearest of the Works, or the Machine Room's topic, that the visitor stands near in the same room. */
 export const workPlaceNear = (plan: FloorPlan, at: Point) =>
-  plan.workPlaces.find(
-    ({ drawing, front }) =>
-      distanceTo(drawing, at) < NEARBY &&
-      roomAt(plan, front) === roomAt(plan, at)
-  );
+  plan.workPlaces
+    .filter(
+      ({ drawing, front }) =>
+        distanceTo(drawing, at) < NEARBY &&
+        roomAt(plan, front) === roomAt(plan, at)
+    )
+    .sort((a, b) => distanceTo(a.drawing, at) - distanceTo(b.drawing, at))
+    .at(0);
 
 function distanceTo(rect: Rect, { x, y }: Point) {
   return Math.hypot(
