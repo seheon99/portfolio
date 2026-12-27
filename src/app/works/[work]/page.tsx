@@ -4,7 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { Arrival } from "@/components/floor-plan";
-import { WorkDrawing } from "@/components/work-drawing";
+import { SampleDrawing } from "@/components/sample-drawing";
 import { floorPlan } from "@/entities/floor-plan";
 import { works } from "@/entities/work";
 
@@ -57,7 +57,7 @@ export default async function WorkPage(props: Props) {
           </p>
         )}
         <figure className="mt-8 border-2 border-line">
-          <WorkDrawing title={work.title.ko} />
+          <SampleDrawing title={work.title.ko} />
         </figure>
         {work.sections.map(({ heading, paragraphs }) => (
           <section key={heading} className="mt-12 border-t border-line pt-4">

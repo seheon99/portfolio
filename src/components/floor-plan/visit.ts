@@ -15,6 +15,14 @@ export function rememberPosition({ x, y }: Point) {
   }
 }
 
+export function hasRememberedPosition() {
+  try {
+    return sessionStorage.getItem(KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
 /** Where the visitor last stood, or the entrance if that is unknown or no longer a place to stand. */
 export function recallPosition(plan: FloorPlan): Point {
   try {

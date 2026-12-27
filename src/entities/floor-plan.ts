@@ -35,7 +35,7 @@ export interface FloorPlan extends Pick<Rect, "width" | "height"> {
 export const METRE = 50;
 
 /** Half a wall's thickness, so walls sit centred on the edges of rooms. */
-const HALF = 7;
+const HALF_WALL = 7;
 
 export const floorPlan: FloorPlan = {
   width: 1000,
@@ -47,13 +47,23 @@ export const floorPlan: FloorPlan = {
   ],
   walls: [
     // Outer walls
-    { x: -HALF, y: -HALF, width: 1000 + 2 * HALF, height: 2 * HALF },
-    { x: -HALF, y: 500 - HALF, width: 1000 + 2 * HALF, height: 2 * HALF },
-    { x: -HALF, y: 0, width: 2 * HALF, height: 500 },
-    { x: 1000 - HALF, y: 0, width: 2 * HALF, height: 500 },
+    {
+      x: -HALF_WALL,
+      y: -HALF_WALL,
+      width: 1000 + 2 * HALF_WALL,
+      height: 2 * HALF_WALL,
+    },
+    {
+      x: -HALF_WALL,
+      y: 500 - HALF_WALL,
+      width: 1000 + 2 * HALF_WALL,
+      height: 2 * HALF_WALL,
+    },
+    { x: -HALF_WALL, y: 0, width: 2 * HALF_WALL, height: 500 },
+    { x: 1000 - HALF_WALL, y: 0, width: 2 * HALF_WALL, height: 500 },
     // Between the entrance and the 스톡스푼 Gallery, with a doorway in line with the entrance
-    { x: 400 - HALF, y: 0, width: 2 * HALF, height: 230 },
-    { x: 400 - HALF, y: 350, width: 2 * HALF, height: 150 },
+    { x: 400 - HALF_WALL, y: 0, width: 2 * HALF_WALL, height: 230 },
+    { x: 400 - HALF_WALL, y: 350, width: 2 * HALF_WALL, height: 150 },
   ],
   workPlaces: [
     {

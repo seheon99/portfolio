@@ -8,10 +8,10 @@ import type { FloorPlan as Plan } from "@/entities/floor-plan";
 import { workPath, type Work } from "@/entities/work";
 
 import {
-  between,
   cameraCloseTo,
   cameraOn,
   clamp,
+  interpolate,
   toView,
   viewBoxOf,
   type Camera,
@@ -88,7 +88,7 @@ export function FloorPlan({
       const target = cameraOn(plan, position, view);
       camera =
         camera && !reducedMotion.matches
-          ? between(camera, target, 1 - Math.exp(-seconds * 9))
+          ? interpolate(camera, target, 1 - Math.exp(-seconds * 9))
           : target;
       drawing.setAttribute("viewBox", viewBoxOf(camera, view));
 
@@ -116,7 +116,7 @@ export function FloorPlan({
         onUpdate: (part) =>
           drawing.setAttribute(
             "viewBox",
-            viewBoxOf(between(from, to, part), view)
+            viewBoxOf(interpolate(from, to, part), view)
           ),
         onComplete: open,
       });
@@ -125,10 +125,10 @@ export function FloorPlan({
     function onKeyDown(event: KeyboardEvent) {
       // macOS sends no keyup while Command is held, so a shortcut also ends the walk.
       if (event.ctrlKey || event.metaKey || event.altKey) return stop();
-      if (event.code === "KeyE" || event.code === "Enter") {
+      const isEnter = event.code === "Enter" || event.code === "NumpadEnter";
+      if (event.code === "KeyE" || isEnter) {
         // Enter on a focused link already follows that link.
-        const followsLink =
-          event.code === "Enter" && (event.target as Element).closest("a");
+        const followsLink = isEnter && (event.target as Element).closest("a");
         if (!event.repeat && !followsLink) approachRef.current?.();
         return;
       }
@@ -141,6 +141,7 @@ export function FloorPlan({
     // The browser can bring this page back as it was left, in the middle of an approach.
     const resume = (event: PageTransitionEvent) => {
       if (!event.persisted) return;
+      approach?.stop();
       leaving = false;
       stop();
     };

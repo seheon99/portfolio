@@ -3,7 +3,7 @@ import { memo } from "react";
 import { METRE, type FloorPlan } from "@/entities/floor-plan";
 import type { Work } from "@/entities/work";
 
-import { WorkDrawing } from "../work-drawing";
+import { SampleDrawing } from "../sample-drawing";
 
 /** Space around the building for grid bubbles and dimensions. */
 export const SHEET_MARGIN = 100;
@@ -80,7 +80,7 @@ export const PlanDrawing = memo(function PlanDrawing({
         return (
           <g key={workId}>
             <svg {...drawing}>
-              <WorkDrawing title={work.title.ko} />
+              <SampleDrawing title={work.title.ko} />
             </svg>
             <rect {...drawing} strokeWidth="2.4" />
             <text

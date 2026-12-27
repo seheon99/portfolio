@@ -7,10 +7,7 @@ export interface Camera extends Point {
   zoom: number;
 }
 
-export interface ViewSize {
-  width: number;
-  height: number;
-}
+export type ViewSize = Pick<Rect, "width" | "height">;
 
 /** Keeps the visitor in view without showing more than the sheet's margin. */
 export function cameraOn(
@@ -42,7 +39,12 @@ function along(position: number, length: number, visible: number) {
   return low > high ? length / 2 : clamp(position, low, high);
 }
 
-export const between = (from: Camera, to: Camera, part: number): Camera => ({
+/** The camera part of the way from one to the other, where 0 is `from` and 1 is `to`. */
+export const interpolate = (
+  from: Camera,
+  to: Camera,
+  part: number
+): Camera => ({
   x: from.x + (to.x - from.x) * part,
   y: from.y + (to.y - from.y) * part,
   zoom: from.zoom + (to.zoom - from.zoom) * part,

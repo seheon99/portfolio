@@ -1,8 +1,8 @@
 /**
- * The placeholder for a Work's main drawing: a crossed box, as architects draw an empty space.
- * It fills the nearest `svg`, so the floor plan and the page show the same drawing, each in its own frame.
+ * Stands in for a Work's main drawing until there is a real one: a crossed box, as architects draw an empty space.
+ * It fills its parent, so the floor plan and the page show the same drawing, each in its own frame.
  */
-export function WorkDrawing({ title }: { title: string }) {
+export function SampleDrawing({ title }: { title: string }) {
   return (
     <svg
       role="img"

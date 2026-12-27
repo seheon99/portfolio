@@ -5,7 +5,7 @@ import { useEffect } from "react";
 import type { FloorPlan } from "@/entities/floor-plan";
 import type { Work } from "@/entities/work";
 
-import { rememberPosition } from "./visit";
+import { hasRememberedPosition, rememberPosition } from "./visit";
 
 // Set once per document: only the page a link opened counts as an arrival, not pages visited after it.
 let handled = false;
@@ -27,8 +27,12 @@ export function Arrival({
     const openedHere =
       entry?.type === "navigate" &&
       new URL(entry.name).pathname === window.location.pathname;
+    // If the router cannot load a page itself, opening a Work becomes an ordinary navigation.
+    const fromFloorPlan =
+      document.referrer === new URL("/exhibition", window.location.href).href &&
+      hasRememberedPosition();
     const place = plan.workPlaces.find((p) => p.workId === workId);
-    if (openedHere && place) rememberPosition(place.front);
+    if (openedHere && !fromFloorPlan && place) rememberPosition(place.front);
   }, [plan, workId]);
 
   return null;
