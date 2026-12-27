@@ -17,6 +17,7 @@ import {
   viewBoxOf,
   type Camera,
 } from "./camera";
+import { trackDrag } from "./drag";
 import { PlanDrawing, SHEET_MARGIN } from "./plan-drawing";
 import { Burst, pop } from "./pop";
 import { Prompt } from "./prompt";
@@ -37,12 +38,6 @@ export { Arrival } from "./arrival";
 /** The brand's bold motion. */
 const approachMotion = { duration: 0.36, ease: [0.7, 0, 0.2, 1] as const };
 
-/** How far, in pixels, a finger moves before a tap becomes a drag. */
-const DRAG_START = 10;
-
-/** How far, in pixels, the drag's centre stays behind the finger, so turning around takes little movement. */
-const DRAG_REACH = 48;
-
 const angleTo = ({ x, y }: Point) => (Math.atan2(y, x) * 180) / Math.PI;
 
 /** Walking, walls, the view and what is near the visitor. Pages only hand it the plan and the Works. */
@@ -54,6 +49,7 @@ export function FloorPlan({
   works: readonly Work[];
 }) {
   const helpId = useId();
+  const areaRef = useRef<HTMLDivElement>(null);
   const drawingRef = useRef<SVGSVGElement>(null);
   const visitorRef = useRef<SVGGElement>(null);
   const burstRef = useRef<SVGGElement>(null);
@@ -70,15 +66,12 @@ export function FloorPlan({
     const promptBox = promptRef.current!;
     const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
     const heldKeys = new Set<string>();
+    const drag = trackDrag(areaRef.current!);
     let position = recallPosition(plan);
     let angle = 0;
     let camera: Camera | undefined;
     let approach: ReturnType<typeof animate> | undefined;
     let leaving = false;
-    /** The finger on the plan. It walks once it has a heading, until it lifts. */
-    let drag: { pointerId: number; centre: Point; heading?: Point } | undefined;
-    /** Whether the last press became a drag, which must not end as a click. */
-    let dragged = false;
     let lastTime = performance.now();
     let frame = requestAnimationFrame(tick);
 
@@ -94,7 +87,7 @@ export function FloorPlan({
       lastTime = time;
       if (leaving) return;
 
-      const heading = drag?.heading ?? headingOf(heldKeys);
+      const heading = drag.heading() ?? headingOf(heldKeys);
       if (heading.x || heading.y) {
         position = walk(plan, position, heading, seconds);
         angle = angleTo(heading);
@@ -146,8 +139,7 @@ export function FloorPlan({
 
     // A click, not a pointerup: otherwise the prompt can appear under the finger in time to receive the click.
     function onClick(event: MouseEvent) {
-      // A mouse also clicks at the end of a drag.
-      if (!camera || leaving || dragged) return;
+      if (!camera || leaving) return;
       const pressedWork = (event.target as Element).closest<SVGElement>(
         "[data-work]"
       );
@@ -174,41 +166,6 @@ export function FloorPlan({
       );
     }
 
-    function onPointerDown(event: PointerEvent) {
-      // A second finger is a pinch, not a drag.
-      if (!event.isPrimary) return endDrag();
-      dragged = false;
-      if (event.button !== 0) return;
-      drag = {
-        pointerId: event.pointerId,
-        centre: { x: event.clientX, y: event.clientY },
-      };
-    }
-
-    function onPointerMove(event: PointerEvent) {
-      if (drag?.pointerId !== event.pointerId) return;
-      // Released outside the plan before the drag started.
-      if (!event.buttons) return endDrag();
-      const { centre } = drag;
-      const x = event.clientX - centre.x;
-      const y = event.clientY - centre.y;
-      const distance = Math.hypot(x, y);
-      if (!drag.heading) {
-        if (distance < DRAG_START) return;
-        drawing.setPointerCapture(event.pointerId);
-        dragged = true;
-      }
-      if (distance > 0) drag.heading = { x: x / distance, y: y / distance };
-      if (distance > DRAG_REACH) {
-        const excess = 1 - DRAG_REACH / distance;
-        drag.centre = { x: centre.x + x * excess, y: centre.y + y * excess };
-      }
-    }
-
-    function endDrag() {
-      drag = undefined;
-    }
-
     function onKeyDown(event: KeyboardEvent) {
       // macOS sends no keyup while Command is held, so a shortcut also ends the walk.
       if (event.ctrlKey || event.metaKey || event.altKey) return stop();
@@ -226,7 +183,7 @@ export function FloorPlan({
     const onKeyUp = (event: KeyboardEvent) => heldKeys.delete(event.code);
     const stop = () => {
       heldKeys.clear();
-      endDrag();
+      drag.end();
     };
     // The browser can bring this page back as it was left, in the middle of an approach.
     const resume = (event: PageTransitionEvent) => {
@@ -238,10 +195,6 @@ export function FloorPlan({
     const remember = () => rememberPosition(position);
 
     drawing.addEventListener("click", onClick);
-    drawing.addEventListener("pointerdown", onPointerDown);
-    drawing.addEventListener("pointermove", onPointerMove);
-    drawing.addEventListener("pointerup", endDrag);
-    drawing.addEventListener("pointercancel", endDrag);
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", stop);
@@ -250,11 +203,8 @@ export function FloorPlan({
     return () => {
       cancelAnimationFrame(frame);
       approach?.stop();
+      drag.dispose();
       drawing.removeEventListener("click", onClick);
-      drawing.removeEventListener("pointerdown", onPointerDown);
-      drawing.removeEventListener("pointermove", onPointerMove);
-      drawing.removeEventListener("pointerup", endDrag);
-      drawing.removeEventListener("pointercancel", endDrag);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", stop);
@@ -268,6 +218,7 @@ export function FloorPlan({
   return (
     <div className="grid h-dvh touch-none grid-rows-[minmax(0,1fr)_auto] overflow-clip bg-sheet">
       <div
+        ref={areaRef}
         tabIndex={0}
         role="application"
         aria-label="전시장"

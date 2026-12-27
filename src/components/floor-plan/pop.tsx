@@ -25,7 +25,7 @@ const rays = Array.from({ length: 8 }, (_, i) => {
   return `M${at(18)}L${at(i % 2 ? 26 : 32)}`;
 }).join("");
 
-/** 뿅: the visitor is gone from one spot in a burst of lines and springs up at another. */
+/** The visitor is gone from one spot in a burst of lines and springs up at another. */
 export function pop(burst: SVGGElement, visitor: SVGGElement, from: Point) {
   burst.setAttribute("transform", `translate(${from.x} ${from.y})`);
   // The brand's bold motion for leaving, and its quick motion for arriving.

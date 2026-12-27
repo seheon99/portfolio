@@ -146,24 +146,56 @@ test.describe("teleporting on the floor plan", () => {
     await expect(currentRoom(page)).toHaveText("입구");
   });
 
-  test("a click on the floor puts the visitor there", async ({ page }) => {
+  /** Far below the Work's drawing, so the visitor is in its Gallery but not near it. */
+  async function clickGalleryFloor(page: Page) {
     const drawing = (await workDrawing(page).boundingBox())!;
-    // Far below the drawing, so the visitor is in its Gallery but not near it.
     await page.mouse.click(
       drawing.x + drawing.width / 2,
       drawing.y + drawing.height * 3
     );
+  }
+
+  test("a click on the floor puts the visitor there", async ({ page }) => {
+    await clickGalleryFloor(page);
 
     await expect(currentRoom(page)).toHaveText("스톡스푼 전시실");
     await expect(prompt(page)).toHaveCount(0);
   });
 
-  test("a click on a wall puts the visitor on the nearest floor, free to walk on", async ({
+  test("a click on the wall behind the Work puts the visitor between the two", async ({
+    page,
+  }) => {
+    const drawing = (await workDrawing(page).boundingBox())!;
+    await page.mouse.click(
+      drawing.x + drawing.width / 2,
+      drawing.y - drawing.height * 0.82
+    );
+    await expect(currentRoom(page)).toHaveText("스톡스푼 전시실");
+    await expect(prompt(page)).toBeVisible();
+
+    await walkFor(page, 1500, "d");
+    await expect(prompt(page)).toHaveCount(0);
+  });
+
+  test("a click that slips still puts the visitor there", async ({ page }) => {
+    const drawing = (await workDrawing(page).boundingBox())!;
+    const at = {
+      x: drawing.x + drawing.width / 2,
+      y: drawing.y + drawing.height * 3,
+    };
+    await page.mouse.move(at.x - 30, at.y);
+    await page.mouse.down();
+    await page.mouse.move(at.x, at.y, { steps: 3 });
+    await page.mouse.up();
+    await expect(currentRoom(page)).toHaveText("스톡스푼 전시실");
+  });
+
+  test("a click outside the building puts the visitor on the nearest floor, free to walk on", async ({
     page,
   }) => {
     const plan = (await floor(page).boundingBox())!;
     const drawing = (await workDrawing(page).boundingBox())!;
-    // Beyond the outer wall, below the Work's Gallery.
+    // Below the Work's Gallery
     await page.mouse.click(
       drawing.x + drawing.width / 2,
       plan.y + plan.height - 4
@@ -180,7 +212,6 @@ test.describe("teleporting on the floor plan", () => {
 
   /** The sizes at which the visitor is seen in the moments after a teleport. */
   async function sizesAfterTeleport(page: Page) {
-    const drawing = (await workDrawing(page).boundingBox())!;
     const sizes = page
       .getByRole("img", { name: "관람객" })
       .evaluate(async (visitor) => {
@@ -192,10 +223,7 @@ test.describe("teleporting on the floor plan", () => {
         }
         return seen.size;
       });
-    await page.mouse.click(
-      drawing.x + drawing.width / 2,
-      drawing.y + drawing.height * 3
-    );
+    await clickGalleryFloor(page);
     await expect(currentRoom(page)).toHaveText("스톡스푼 전시실");
     return sizes;
   }
@@ -260,38 +288,69 @@ test.describe("teleporting on the floor plan", () => {
       await expectWorkPage(page);
     });
 
-    /** Slides a finger from the middle of the floor plan and holds it there. */
-    async function drag(page: Page, right: number, down: number) {
+    type Finger = { x: number; y: number };
+
+    /** Slides a finger from a place, or the middle of the floor plan, and holds it there. */
+    async function drag(page: Page, right: number, start?: Finger) {
       const plan = (await floor(page).boundingBox())!;
-      const from = { x: plan.x + plan.width / 2, y: plan.y + plan.height / 2 };
+      const from = start ?? {
+        x: plan.x + plan.width / 2,
+        y: plan.y + plan.height / 2,
+      };
+      const held = { x: from.x + right, y: from.y };
       const touch = await page.context().newCDPSession(page);
-      const send = (type: "touchStart" | "touchMove", part: number) =>
+      const send = (
+        type: "touchStart" | "touchMove" | "touchEnd",
+        ...fingers: Finger[]
+      ) =>
         touch.send("Input.dispatchTouchEvent", {
           type,
-          touchPoints: [{ x: from.x + right * part, y: from.y + down * part }],
+          touchPoints: fingers.map((finger, id) => ({ ...finger, id })),
         });
-      await send("touchStart", 0);
-      for (const part of [0.25, 0.5, 0.75, 1]) await send("touchMove", part);
-      return () =>
-        touch.send("Input.dispatchTouchEvent", {
-          type: "touchEnd",
-          touchPoints: [],
-        });
+      await send("touchStart", from);
+      for (const part of [0.25, 0.5, 0.75, 1]) {
+        await send("touchMove", { x: from.x + right * part, y: from.y });
+      }
+      return {
+        addFinger: () => send("touchStart", held, { x: held.x, y: 40 }),
+        lift: () => send("touchEnd"),
+      };
     }
 
     test("a drag walks in its direction until the finger lifts", async ({
       page,
     }) => {
-      const liftRight = await drag(page, 80, 0);
+      const right = await drag(page, 80);
       await expect(prompt(page)).toBeVisible();
-      await liftRight();
+      await right.lift();
       // The visitor stays, instead of teleporting to where the finger lifted.
       await page.waitForTimeout(500);
       await expect(prompt(page)).toBeVisible();
 
-      const liftLeft = await drag(page, -80, 0);
+      const left = await drag(page, -80);
       await expect(currentRoom(page)).toHaveText("입구");
-      await liftLeft();
+      await left.lift();
+    });
+
+    test("a drag can start on the prompt, without opening the Work", async ({
+      page,
+    }) => {
+      await walkToWork(page);
+      const invitation = (await prompt(page).boundingBox())!;
+      const left = await drag(page, -80, {
+        x: invitation.x + invitation.width / 2,
+        y: invitation.y + invitation.height / 2,
+      });
+      await expect(currentRoom(page)).toHaveText("입구");
+      await left.lift();
+      await expect(page).toHaveURL("/exhibition");
+    });
+
+    test("a second finger does not stop a drag", async ({ page }) => {
+      const right = await drag(page, 80);
+      await right.addFinger();
+      await expect(prompt(page)).toBeVisible();
+      await right.lift();
     });
 
     test.describe("in a mobile browser", () => {
