@@ -1,23 +1,9 @@
-import { HeroSection, HorizontalScene, ProjectDisplay } from "@/components";
-import { projects } from "@/entities/project";
+import { HeroSection } from "@/components";
 
 export default function Home() {
   return (
-    <main className="bg-stone-100">
-      <HorizontalScene className="gap-90">
-        <HeroSection />
-        {projects.map((p) => (
-          <ProjectDisplay
-            key={p.id}
-            image={p.icon}
-            title={p.title}
-            brief={p.brief}
-            techStack={p.techStack}
-            startedAt={p.startedAt}
-            endedAt={p.endedAt}
-          />
-        ))}
-      </HorizontalScene>
+    <main className="bg-sheet">
+      <HeroSection />
     </main>
   );
 }

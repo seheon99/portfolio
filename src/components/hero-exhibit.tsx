@@ -53,7 +53,7 @@ export function HeroExhibit() {
           // Inactive panels unmount, so only the selected artwork keeps a canvas.
           <Headless.TabPanel
             key={name}
-            className="absolute inset-0 outline-none data-focus-visible:outline-2 data-focus-visible:-outline-offset-4 data-focus-visible:outline-stone-950"
+            className="absolute inset-0 outline-none data-focus-visible:outline-2 data-focus-visible:-outline-offset-4 data-focus-visible:outline-line"
           >
             <span className="sr-only">
               {heroEffectLabels[name]} typography artwork
