@@ -6,7 +6,7 @@ export interface Work {
   title: BilingualString;
   /** One sentence for search results and shared links. */
   description: string;
-  sections: { heading: string; paragraphs: string[] }[];
+  sections: { heading: string; paragraphs: string[]; quotation?: string }[];
   /** True while the text is a sample, which the page then says. */
   isSample: boolean;
 }
@@ -24,6 +24,7 @@ export const works: readonly Work[] = [
       {
         heading: "문제",
         paragraphs: ["여기에 이 작품이 다룬 문제를 씁니다.", sample, sample],
+        quotation: "“여기에 인용문이 들어갑니다. 이 문장도 견본입니다.”",
       },
       {
         heading: "결과",

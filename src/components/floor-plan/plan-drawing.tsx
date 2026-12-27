@@ -88,7 +88,7 @@ export const PlanDrawing = memo(function PlanDrawing({
               x={drawing.x + drawing.width / 2}
               y={drawing.y - 14}
               textAnchor="middle"
-              className="fill-content stroke-none text-[18px] font-extrabold"
+              className="fill-content stroke-none font-display text-[18px] font-extrabold"
             >
               {work.title.ko}
             </text>
