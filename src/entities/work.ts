@@ -6,7 +6,7 @@ export interface Topic {
   title: BilingualString;
   /** One sentence for search results and shared links. */
   description: string;
-  sections: { heading: string; paragraphs: string[] }[];
+  sections: { heading: string; paragraphs: string[]; quotation?: string }[];
   /** True while the text is a sample, which the page then says. */
   isSample: boolean;
   /** The colour of its Gallery, for a Main Work. */
@@ -49,6 +49,8 @@ const sampleText = {
   ],
 };
 
+const [sampleProblem, ...otherSampleSections] = sampleText.sections;
+
 /** Main Works are in the order of the route. */
 export const works: readonly Work[] = [
   {
@@ -58,6 +60,13 @@ export const works: readonly Work[] = [
     title: { ko: "스톡스푼", en: "StockSpoon" },
     description: "유세헌 포트폴리오 전시의 작품, 스톡스푼(StockSpoon) 페이지",
     ...sampleText,
+    sections: [
+      {
+        ...sampleProblem,
+        quotation: "“여기에 인용문이 들어갑니다. 이 문장도 견본입니다.”",
+      },
+      ...otherSampleSections,
+    ],
   },
   {
     id: "joobjoob",

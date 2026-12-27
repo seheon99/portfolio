@@ -8,7 +8,7 @@ const projectNames = [
   "Time to Go",
 ];
 
-// Every custom font file in public/fonts, grouped by the artwork that loads it.
+// The artworks' own font files, grouped by the artwork that loads them.
 const artworkFonts = [
   { effect: "organic", fonts: ["cormorant-garamond-light-seheon.woff2"] },
   {
@@ -59,7 +59,7 @@ test.describe("static portfolio", () => {
     }
   });
 
-  test("same-origin assets, all three fonts and the project data file load from the static output", async ({
+  test("same-origin assets, all three artwork fonts and the project data file load from the static output", async ({
     page,
     baseURL,
   }) => {
@@ -88,7 +88,7 @@ test.describe("static portfolio", () => {
     page.on("console", (message) => {
       if (message.type() !== "error") return;
       const source = message.location().url;
-      // Third-party resources (for example the Pretendard CSS CDN) are outside this check.
+      // Third-party resources (for example analytics) are outside this check.
       if (!source || new URL(source, origin).origin === origin) {
         failures.push(`console error: ${message.text()}`);
       }

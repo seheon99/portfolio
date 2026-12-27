@@ -7,10 +7,10 @@ export function TitleBlock({ room, helpId }: { room: string; helpId: string }) {
         <h1>평면도</h1>
       </Field>
       <Field label="축척">
-        <span className="font-mono">1:100</span>
+        <span className="font-mono font-normal">1:100</span>
       </Field>
       <Field label="도면번호">
-        <span className="font-mono">A-101</span>
+        <span className="font-mono font-normal">A-101</span>
       </Field>
       <Field label="현재 위치">
         <span role="status">{room}</span>

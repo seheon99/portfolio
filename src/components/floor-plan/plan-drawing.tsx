@@ -104,7 +104,7 @@ export const PlanDrawing = memo(function PlanDrawing({
                   : drawing.y + drawing.height + 38
               }
               textAnchor="middle"
-              className="fill-content stroke-none text-[18px] font-extrabold"
+              className="fill-content stroke-none font-display text-[18px] font-extrabold"
             >
               {topic.title.ko}
             </text>
