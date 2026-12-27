@@ -45,7 +45,7 @@ export default async function WorkPage(props: Props) {
       </nav>
 
       <article className="mx-auto max-w-180 px-6 pt-10 pb-24 text-[17px]/[1.8] break-keep">
-        <h1 className="text-[clamp(2.5rem,9vw,4rem)]/[1.15] font-black tracking-tight">
+        <h1 className="font-display text-[clamp(2.5rem,9vw,4rem)]/[1.15] font-black tracking-tight">
           {work.title.ko}
           <span lang="en" className="block text-xl font-bold tracking-normal">
             {work.title.en}
@@ -59,14 +59,19 @@ export default async function WorkPage(props: Props) {
         <figure className="mt-8 border-2 border-line">
           <SampleDrawing title={work.title.ko} />
         </figure>
-        {work.sections.map(({ heading, paragraphs }) => (
+        {work.sections.map(({ heading, paragraphs, quotation }) => (
           <section key={heading} className="mt-12 border-t border-line pt-4">
-            <h2 className="text-2xl font-extrabold">{heading}</h2>
+            <h2 className="font-display text-2xl font-extrabold">{heading}</h2>
             {paragraphs.map((paragraph, i) => (
               <p key={i} className="mt-4">
                 {paragraph}
               </p>
             ))}
+            {quotation && (
+              <blockquote className="mt-6 border-l-2 border-line pl-4 font-quotation text-xl/[1.7]">
+                {quotation}
+              </blockquote>
+            )}
           </section>
         ))}
       </article>
