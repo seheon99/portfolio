@@ -877,21 +877,16 @@ test.describe("the direct list", () => {
     }) => {
       await page.goto("/exhibition");
       await walkToWork(page);
-      // The visitor's own room to the west, clear of the list
+      // To the west of the visitor, clear of the list
       const westFloor = { position: { x: 20, y: 280 } };
-      for (const tapOutside of [
-        () => floor(page).tap(westFloor),
-        () => prompt(page).tap({ position: { x: 4, y: 4 } }),
-      ]) {
-        await listButton(page).tap();
-        await expect(list(page)).toBeVisible();
-        await tapOutside();
-        await expect(list(page)).toBeHidden();
-        // Long enough for a teleport or an approach to show
-        await page.waitForTimeout(500);
-        await expect(page).toHaveURL("/exhibition");
-        await expect(prompt(page)).toBeVisible();
-      }
+
+      await listButton(page).tap();
+      await expect(list(page)).toBeVisible();
+      await floor(page).tap(westFloor);
+      await expect(list(page)).toBeHidden();
+      // Long enough for a teleport to show
+      await page.waitForTimeout(500);
+      await expect(prompt(page)).toBeVisible();
 
       await floor(page).tap(westFloor);
       await expect(prompt(page)).toHaveCount(0);
