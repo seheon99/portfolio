@@ -21,8 +21,8 @@ export function TitleBlock({ room, helpId }: { room: string; helpId: string }) {
       >
         <span id={helpId} className="font-normal">
           <span className="pointer-coarse:hidden">
-            WASD 또는 방향키로 걷고, Enter나 E로 작품을 봅니다. 바닥을 누르면 그
-            자리로 바로 이동합니다.
+            WASD 또는 방향키로 걷고, Enter나 E로 작품과 전시물을 봅니다. 바닥을
+            누르면 그 자리로 바로 이동합니다.
           </span>
           <span className="hidden pointer-coarse:inline">
             바닥을 누르면 그 자리로 바로 이동하고, 끌면 걷습니다.

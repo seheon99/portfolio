@@ -1,5 +1,18 @@
 import { BilingualString } from "@/types";
 
+/** A detail shown in a room, which opens as a card. It can be about anything, so every part but the name is optional. */
+export interface Exhibit {
+  /** Unique among all Exhibits. */
+  id: string;
+  name: BilingualString;
+  /** True while the content is a sample, which the card then says. */
+  isSample: boolean;
+  /** A screen or drawing. The picture is a sample drawing until there is a real one. */
+  figure?: { caption: string };
+  paragraphs?: string[];
+  facts?: { label: string; value: string }[];
+}
+
 /** Something with a page of its own: a Work, or the subject of the Machine Room. */
 export interface Topic {
   id: string;
@@ -7,6 +20,8 @@ export interface Topic {
   /** One sentence for search results and shared links. */
   description: string;
   sections: { heading: string; paragraphs: string[]; quotation?: string }[];
+  /** What stands around it in its room. */
+  exhibits: Exhibit[];
   /** True while the text is a sample, which the page then says. */
   isSample: boolean;
   /** The colour of its Gallery, for a Main Work. */
@@ -33,6 +48,7 @@ const sample =
 /** Holds the place of text that is still to be written. */
 const sampleText = {
   isSample: true,
+  exhibits: [],
   sections: [
     {
       heading: "문제",
@@ -66,6 +82,34 @@ export const works: readonly Work[] = [
         quotation: "“여기에 인용문이 들어갑니다. 이 문장도 견본입니다.”",
       },
       ...otherSampleSections,
+    ],
+    exhibits: [
+      {
+        id: "stockspoon-team",
+        name: { ko: "팀", en: "Team" },
+        isSample: true,
+        paragraphs: ["여기에 함께 만든 사람들을 소개합니다."],
+        facts: [
+          { label: "인원", value: "여기에 팀의 인원을 씁니다." },
+          { label: "기간", value: "여기에 함께한 기간을 씁니다." },
+        ],
+      },
+      {
+        id: "stockspoon-role",
+        name: { ko: "역할", en: "Role" },
+        isSample: true,
+        paragraphs: [
+          "여기에 맡은 역할을 씁니다.",
+          "여기에 그 역할로 한 일을 씁니다.",
+        ],
+      },
+      {
+        id: "stockspoon-technology",
+        name: { ko: "기술", en: "Technology" },
+        isSample: true,
+        figure: { caption: "여기에 화면이나 그림의 설명을 씁니다." },
+        paragraphs: ["여기에 사용한 기술과 고른 이유를 씁니다."],
+      },
     ],
   },
   {

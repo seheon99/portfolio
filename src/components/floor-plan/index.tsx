@@ -2,10 +2,16 @@
 
 import { animate } from "motion/react";
 import { useRouter } from "next/navigation";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import type { FloorPlan as Plan, Point } from "@/entities/floor-plan";
-import { topicPath, type Topic } from "@/entities/work";
+import type {
+  ExhibitPlace,
+  Point,
+  FloorPlan as Plan,
+  WorkPlace,
+} from "@/entities/floor-plan";
+import { topicPath, type Exhibit, type Topic } from "@/entities/work";
+import { twcn } from "@/utilities";
 
 import {
   cameraCloseTo,
@@ -18,9 +24,11 @@ import {
   type Camera,
 } from "./camera";
 import { trackDrag } from "./drag";
+import { ExhibitCard, type CardSide } from "./exhibit-card";
+import { ExhibitList } from "./exhibit-list";
 import { PlanDrawing, SHEET_MARGIN } from "./plan-drawing";
 import { Burst, pop } from "./pop";
-import { Prompt } from "./prompt";
+import { ExhibitPrompt, PagePrompt } from "./prompt";
 import { TitleBlock } from "./title-block";
 import { recallPosition, rememberPosition } from "./visit";
 import { Visitor } from "./visitor";
@@ -28,9 +36,11 @@ import {
   headingOf,
   isWalkingKey,
   nearestFloor,
+  placeNear,
+  places,
   roomAt,
+  shownAt,
   walk,
-  workPlaceNear,
 } from "./walk";
 
 export { Arrival } from "./arrival";
@@ -49,29 +59,47 @@ export function FloorPlan({
   topics: readonly Topic[];
 }) {
   const helpId = useId();
-  const areaRef = useRef<HTMLDivElement>(null);
+  const planRef = useRef<HTMLDivElement>(null);
   const drawingRef = useRef<SVGSVGElement>(null);
   const visitorRef = useRef<SVGGElement>(null);
   const burstRef = useRef<SVGGElement>(null);
   const promptRef = useRef<HTMLDivElement>(null);
   const approachRef = useRef<() => void>(undefined);
+  const cardActionsRef = useRef<{
+    open: (id: Exhibit["id"]) => void;
+    close: () => void;
+  }>(undefined);
   const router = useRouter();
   const [room, setRoom] = useState(() => roomAt(plan, plan.entrance));
-  const [nearbyId, setNearbyId] = useState<Topic["id"]>();
-  const nearby = topics.find((topic) => topic.id === nearbyId);
+  const [nearby, setNearby] = useState<WorkPlace | ExhibitPlace>();
+  const [card, setCard] = useState<{ id: Exhibit["id"]; side: CardSide }>();
+  const exhibits = useMemo(() => topics.flatMap((t) => t.exhibits), [topics]);
+  const topicNearby =
+    nearby &&
+    topics.find(({ id, exhibits }) =>
+      "workId" in nearby
+        ? id === nearby.workId
+        : exhibits.some((exhibit) => exhibit.id === nearby.exhibitId)
+    );
+  const exhibitNearby =
+    nearby && "exhibitId" in nearby
+      ? exhibits.find((exhibit) => exhibit.id === nearby.exhibitId)
+      : undefined;
 
   // A layout effect, so a returning visitor never sees the plan from the entrance first.
   useLayoutEffect(() => {
+    const area = planRef.current!;
     const drawing = drawingRef.current!;
     const promptBox = promptRef.current!;
     const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
     const heldKeys = new Set<string>();
-    const drag = trackDrag(areaRef.current!);
+    const drag = trackDrag(area);
     let position = recallPosition(plan);
     let angle = 0;
     let camera: Camera | undefined;
     let approach: ReturnType<typeof animate> | undefined;
     let leaving = false;
+    let openCard: { id: Exhibit["id"]; openedAt: Point } | undefined;
     let lastTime = performance.now();
     let frame = requestAnimationFrame(tick);
 
@@ -93,7 +121,18 @@ export function FloorPlan({
         angle = angleTo(heading);
       }
       setRoom(roomAt(plan, position));
-      setNearbyId(workPlaceNear(plan, position)?.workId);
+      const place = placeNear(plan, position);
+      setNearby(place);
+      if (openCard && position !== openCard.openedAt) {
+        const isNearCard =
+          place && "exhibitId" in place && place.exhibitId === openCard.id;
+        if (!isNearCard) {
+          // The prompt that opened the card is gone, so focus goes to the plan instead.
+          if (document.activeElement?.closest("dialog"))
+            planRef.current!.focus();
+          cardActionsRef.current!.close();
+        }
+      }
       visitorRef.current!.setAttribute(
         "transform",
         `translate(${position.x} ${position.y}) rotate(${angle})`
@@ -117,12 +156,12 @@ export function FloorPlan({
 
     /** Moves the view towards the Work nearby, then opens its page. */
     approachRef.current = () => {
-      const place = workPlaceNear(plan, position);
-      if (!place || !camera || leaving) return;
+      const place = placeNear(plan, position);
+      if (!place || !("workId" in place) || !camera || leaving) return;
       leaving = true;
       const open = () => router.push(topicPath(place.workId));
       if (reducedMotion.matches) return open();
-      setNearbyId(undefined);
+      setNearby(undefined);
       const from = camera;
       const view = viewSize();
       const to = cameraCloseTo(place.drawing, view);
@@ -137,14 +176,50 @@ export function FloorPlan({
       });
     };
 
+    cardActionsRef.current = {
+      open(id) {
+        if (leaving) return;
+        stop();
+        // On a phone, the direct list opens over the plan, where the card goes.
+        document.querySelector<HTMLElement>("[popover]")?.hidePopover?.();
+        openCard = { id, openedAt: position };
+        // Away from the visitor, who stays in sight.
+        const view = viewSize();
+        const at = toView(
+          camera ?? cameraOn(plan, position, view),
+          view,
+          position
+        );
+        setCard({
+          id,
+          side: {
+            x: at.x > view.width / 2 ? "left" : "right",
+            y: at.y > view.height / 2 ? "top" : "bottom",
+          },
+        });
+      },
+      close() {
+        openCard = undefined;
+        setCard(undefined);
+      },
+    };
+
+    /** Opens the page of the Work or the card of the Exhibit nearby. */
+    function openNearby() {
+      const place = placeNear(plan, position);
+      if (!place || openCard) return;
+      if ("workId" in place) approachRef.current!();
+      else cardActionsRef.current!.open(place.exhibitId);
+    }
+
     // A click, not a pointerup: otherwise the prompt can appear under the finger in time to receive the click.
     function onClick(event: MouseEvent) {
       if (!camera || leaving) return;
-      const pressedWork = (event.target as Element).closest<SVGElement>(
-        "[data-work]"
+      const pressed = (event.target as Element).closest<SVGElement>(
+        "[data-place]"
       );
-      const place = plan.workPlaces.find(
-        ({ workId }) => workId === pressedWork?.dataset.work
+      const place = places(plan).find(
+        (place) => shownAt(place) === pressed?.dataset.place
       );
       const from = position;
       if (place) {
@@ -155,8 +230,8 @@ export function FloorPlan({
         });
       } else {
         const { left, top } = drawing.getBoundingClientRect();
-        const pressed = { x: event.clientX - left, y: event.clientY - top };
-        position = nearestFloor(plan, toPlan(camera, viewSize(), pressed));
+        const point = { x: event.clientX - left, y: event.clientY - top };
+        position = nearestFloor(plan, toPlan(camera, viewSize(), point));
       }
       if (reducedMotion.matches) return;
       pop(
@@ -167,18 +242,32 @@ export function FloorPlan({
     }
 
     function onKeyDown(event: KeyboardEvent) {
+      const target = event.target as Element;
+      const focusedCard = target.closest("dialog");
       // macOS sends no keyup while Command is held, so a shortcut also ends the walk.
       if (event.ctrlKey || event.metaKey || event.altKey) return stop();
       const isEnter = event.code === "Enter" || event.code === "NumpadEnter";
       if (event.code === "KeyE" || isEnter) {
         // Enter on a focused link or button already works that control.
-        const usesControl =
-          isEnter && (event.target as Element).closest("a, button");
-        if (!event.repeat && !usesControl) approachRef.current?.();
+        const worksControl = isEnter && target.closest("a, button");
+        // Focus moves when a card closes, so a key still held down would work the next control.
+        if (event.repeat) event.preventDefault();
+        if (!event.repeat && !worksControl) openNearby();
         return;
       }
+      if (event.code === "Escape") return cardActionsRef.current!.close();
       if (!isWalkingKey(event.code)) return;
+      // In a card too long for the screen, the up and down arrows read on.
+      const scrollsCard =
+        (event.code === "ArrowUp" || event.code === "ArrowDown") &&
+        focusedCard &&
+        focusedCard.scrollHeight > focusedCard.clientHeight;
+      if (scrollsCard) return;
       event.preventDefault();
+      // A visitor who walks is done with the list of Exhibits, and Enter is for what they walk to.
+      const isElsewhere =
+        target !== document.body && !planRef.current!.contains(target);
+      if (isElsewhere && !focusedCard) planRef.current!.focus();
       heldKeys.add(event.code);
     }
     const onKeyUp = (event: KeyboardEvent) => heldKeys.delete(event.code);
@@ -194,21 +283,47 @@ export function FloorPlan({
       stop();
     };
     const remember = () => rememberPosition(position);
+    /** Whether a phone shows the direct list over the plan, and whether it did when the last press began. */
+    let listOpen = false;
+    let pressedWithList = false;
+    const onListToggle = (event: Event) => {
+      if (!(event.target as Element).matches("[popover]")) return;
+      listOpen = (event as ToggleEvent).newState === "open";
+      // The list takes the place of an open card.
+      if (listOpen && openCard) cardActionsRef.current!.close();
+    };
+    const onPress = () => {
+      pressedWithList = listOpen;
+    };
+    // The browser closes the list when the press ends, and the click that follows must do nothing more.
+    const onClickCapture = (event: MouseEvent) => {
+      // A click by keyboard has no detail.
+      if (!pressedWithList || event.detail === 0) return;
+      event.preventDefault();
+      event.stopPropagation();
+    };
 
+    area.addEventListener("pointerdown", onPress);
+    area.addEventListener("click", onClickCapture, true);
     drawing.addEventListener("click", onClick);
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", stop);
+    // The event does not bubble.
+    window.addEventListener("beforetoggle", onListToggle, true);
     window.addEventListener("pagehide", remember);
     window.addEventListener("pageshow", resume);
     return () => {
       cancelAnimationFrame(frame);
       approach?.stop();
       drag.dispose();
+      area.removeEventListener("pointerdown", onPress);
+      area.removeEventListener("click", onClickCapture, true);
       drawing.removeEventListener("click", onClick);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", stop);
+      window.removeEventListener("beforetoggle", onListToggle, true);
       window.removeEventListener("pagehide", remember);
       window.removeEventListener("pageshow", resume);
       remember();
@@ -217,9 +332,9 @@ export function FloorPlan({
 
   // No scrolling or zooming by touch, also from the title block: a zoomed page could not be zoomed out on the plan.
   return (
-    <div className="grid h-full min-w-0 touch-none grid-rows-[minmax(0,1fr)_auto] overflow-clip bg-sheet">
+    <div className="relative grid h-full min-w-0 touch-none grid-rows-[minmax(0,1fr)_auto] overflow-clip bg-sheet">
       <div
-        ref={areaRef}
+        ref={planRef}
         tabIndex={0}
         role="application"
         aria-label="전시장"
@@ -232,7 +347,7 @@ export function FloorPlan({
           viewBox={`${-SHEET_MARGIN} ${-SHEET_MARGIN} ${plan.width + 2 * SHEET_MARGIN} ${plan.height + 2 * SHEET_MARGIN}`}
           className="absolute size-full cursor-crosshair select-none"
         >
-          <PlanDrawing plan={plan} topics={topics} />
+          <PlanDrawing plan={plan} topics={topics} exhibits={exhibits} />
           <Burst ref={burstRef} />
           <g
             ref={visitorRef}
@@ -242,12 +357,40 @@ export function FloorPlan({
           </g>
         </svg>
         {/* Always present, so it is already in place when a prompt appears. */}
-        <div ref={promptRef} className="absolute top-0 left-0">
-          {nearby && (
-            <Prompt topic={nearby} onOpen={() => approachRef.current?.()} />
+        <div
+          ref={promptRef}
+          data-accent={topicNearby?.accent}
+          className={twcn("absolute top-0 left-0", card && "invisible")}
+        >
+          {topicNearby && !exhibitNearby && (
+            <PagePrompt
+              topic={topicNearby}
+              onOpen={() => approachRef.current?.()}
+            />
+          )}
+          {exhibitNearby && (
+            <ExhibitPrompt
+              exhibit={exhibitNearby}
+              onOpen={() => cardActionsRef.current?.open(exhibitNearby.id)}
+            />
           )}
         </div>
       </div>
+      <ExhibitList
+        topics={topics}
+        onOpen={(id) => cardActionsRef.current?.open(id)}
+      />
+      {topics.map((topic) =>
+        topic.exhibits.map((exhibit) => (
+          <ExhibitCard
+            key={exhibit.id}
+            exhibit={exhibit}
+            topicTitle={topic.title.ko}
+            side={card?.id === exhibit.id ? card.side : undefined}
+            onClose={() => cardActionsRef.current?.close()}
+          />
+        ))
+      )}
       <TitleBlock room={room.name} helpId={helpId} />
     </div>
   );

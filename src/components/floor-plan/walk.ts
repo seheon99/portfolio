@@ -1,11 +1,17 @@
-import type { FloorPlan, Point, Rect } from "@/entities/floor-plan";
+import type {
+  ExhibitPlace,
+  FloorPlan,
+  Point,
+  Rect,
+  WorkPlace,
+} from "@/entities/floor-plan";
 
 import { clamp } from "./camera";
 
 /** Half the visitor's width: the closest they come to a wall. */
 const VISITOR_RADIUS = 16;
 
-/** How close the visitor comes before a Work invites them in. */
+/** How close the visitor comes before a Work or an Exhibit invites them in. */
 const NEARBY = 110;
 
 /** Plan units per second. */
@@ -58,7 +64,7 @@ export function canStand(plan: FloorPlan, at: Point) {
     at.x > 0 && at.y > 0 && at.x < plan.width && at.y < plan.height;
   return (
     inside &&
-    [...plan.walls, ...plan.workPlaces.map((p) => p.drawing)].every(
+    [...plan.walls, ...places(plan).map((p) => p.drawing)].every(
       (solid) => distanceTo(solid, at) >= VISITOR_RADIUS
     )
   );
@@ -87,16 +93,24 @@ export function nearestFloor(plan: FloorPlan, to: Point): Point {
 export const roomAt = (plan: FloorPlan, at: Point) =>
   plan.rooms.find((room) => distanceTo(room, at) === 0) ?? plan.rooms[0];
 
-/** The nearest of the Works, or the Machine Room's topic, that the visitor stands near in the same room. */
-export const workPlaceNear = (plan: FloorPlan, at: Point) =>
-  plan.workPlaces
+export const places = (plan: FloorPlan): (WorkPlace | ExhibitPlace)[] => [
+  ...plan.workPlaces,
+  ...plan.exhibitPlaces,
+];
+
+/** The id of what is shown at a place. */
+export const shownAt = (place: WorkPlace | ExhibitPlace) =>
+  "workId" in place ? place.workId : place.exhibitId;
+
+/** The Work, Machine Room topic or Exhibit the visitor stands nearest to, in the same room and close enough to open it. */
+export const placeNear = (plan: FloorPlan, at: Point) =>
+  places(plan)
     .filter(
-      ({ drawing, front }) =>
+      ({ drawing }) =>
         distanceTo(drawing, at) < NEARBY &&
-        roomAt(plan, front) === roomAt(plan, at)
+        roomAt(plan, drawing) === roomAt(plan, at)
     )
-    .sort((a, b) => distanceTo(a.drawing, at) - distanceTo(b.drawing, at))
-    .at(0);
+    .sort((a, b) => distanceTo(a.drawing, at) - distanceTo(b.drawing, at))[0];
 
 function distanceTo(rect: Rect, { x, y }: Point) {
   return Math.hypot(

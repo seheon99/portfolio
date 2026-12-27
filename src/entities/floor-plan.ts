@@ -1,4 +1,10 @@
-import { machineRoom, mainWorks, subWorks, type Topic } from "./work";
+import {
+  machineRoom,
+  mainWorks,
+  subWorks,
+  type Exhibit,
+  type Topic,
+} from "./work";
 
 export interface Point {
   x: number;
@@ -16,7 +22,7 @@ export interface Room extends Rect {
 
 /** Where something is shown, and where to look at it from. */
 interface Place {
-  /** The main drawing, which stands in the room and cannot be walked through. */
+  /** The drawing or panel, which stands in the room and cannot be walked through. */
   drawing: Rect;
   /** Where a visitor stands to look at it. */
   front: Point;
@@ -27,12 +33,18 @@ export interface WorkPlace extends Place {
   workId: Topic["id"];
 }
 
+/** An Exhibit's place in a room. */
+export interface ExhibitPlace extends Place {
+  exhibitId: Exhibit["id"];
+}
+
 export interface FloorPlan extends Pick<Rect, "width" | "height"> {
   entrance: Point;
   /** Rooms do not overlap, and neighbours meet in the middle of their wall. */
   rooms: readonly Room[];
   walls: readonly Rect[];
   workPlaces: readonly WorkPlace[];
+  exhibitPlaces: readonly ExhibitPlace[];
   /** The corners of the suggested way from the entrance to the way out. */
   route: readonly Point[];
 }
@@ -147,7 +159,7 @@ export const floorPlan: FloorPlan = {
       return { name: `${title.ko} 전시실`, x, y, width, height };
     }),
     {
-      name: "서브 작품 전시실",
+      name: "그 외 작품 전시실",
       ...{ x: 400, y: MIDDLE, width: 600, height: HEIGHT - MIDDLE },
     },
     {
@@ -203,6 +215,24 @@ export const floorPlan: FloorPlan = {
       workId: machineRoom.id,
       drawing: { x: 110, y: 570, width: 140, height: 77 },
       front: { x: 180, y: 700 },
+    },
+  ],
+  exhibitPlaces: [
+    // A row from the west wall to the side door, without a gap a visitor could get caught in
+    {
+      exhibitId: "stockspoon-team",
+      drawing: { x: 420, y: 440, width: 205, height: 44 },
+      front: { x: 520, y: 400 },
+    },
+    {
+      exhibitId: "stockspoon-role",
+      drawing: { x: 645, y: 440, width: 205, height: 44 },
+      front: { x: 750, y: 400 },
+    },
+    {
+      exhibitId: "stockspoon-technology",
+      drawing: { x: 900, y: 30, width: 70, height: 160 },
+      front: { x: 935, y: 235 },
     },
   ],
   route: [
