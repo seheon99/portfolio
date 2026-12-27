@@ -10,8 +10,8 @@ on:
 permissions:
   contents: read
 
-# One deployment at a time per ref. A newer run waits for an older run to finish, so an older commit
-# cannot deploy after a newer one.
+# One deployment at a time per ref. Queued runs for the same ref deploy in order, so an older queued run
+# cannot overtake a newer one. Re-running an older run deploys its older commit on purpose; that is the rollback.
 concurrency:
   group: pages-${{ github.ref }}
   cancel-in-progress: false
@@ -40,7 +40,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build static site
-        run: pnpm run build:static
+        run: pnpm run build
 
       - name: Install Chromium for browser tests
         run: pnpm exec playwright install --with-deps chromium
