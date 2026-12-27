@@ -159,7 +159,7 @@ export const floorPlan: FloorPlan = {
       return { name: `${title.ko} 전시실`, x, y, width, height };
     }),
     {
-      name: "서브 작품 전시실",
+      name: "그 외 작품 전시실",
       ...{ x: 400, y: MIDDLE, width: 600, height: HEIGHT - MIDDLE },
     },
     {

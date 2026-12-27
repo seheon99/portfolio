@@ -88,11 +88,12 @@ export function FloorPlan({
 
   // A layout effect, so a returning visitor never sees the plan from the entrance first.
   useLayoutEffect(() => {
+    const area = planRef.current!;
     const drawing = drawingRef.current!;
     const promptBox = promptRef.current!;
     const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
     const heldKeys = new Set<string>();
-    const drag = trackDrag(planRef.current!);
+    const drag = trackDrag(area);
     let position = recallPosition(plan);
     let angle = 0;
     let camera: Camera | undefined;
@@ -282,31 +283,47 @@ export function FloorPlan({
       stop();
     };
     const remember = () => rememberPosition(position);
-    /** Gives the place of an open card to the direct list. */
-    const makeRoom = (event: Event) => {
-      const { newState } = event as ToggleEvent;
-      const opensList =
-        newState === "open" && (event.target as Element).matches("[popover]");
-      if (opensList && openCard) cardActionsRef.current!.close();
+    /** Whether a phone shows the direct list over the plan, and whether it did when the last press began. */
+    let listOpen = false;
+    let pressedWithList = false;
+    const onListToggle = (event: Event) => {
+      if (!(event.target as Element).matches("[popover]")) return;
+      listOpen = (event as ToggleEvent).newState === "open";
+      // The list takes the place of an open card.
+      if (listOpen && openCard) cardActionsRef.current!.close();
+    };
+    const onPress = () => {
+      pressedWithList = listOpen;
+    };
+    // The browser closes the list when the press ends, and the click that follows must do nothing more.
+    const onClickCapture = (event: MouseEvent) => {
+      // A click by keyboard has no detail.
+      if (!pressedWithList || event.detail === 0) return;
+      event.preventDefault();
+      event.stopPropagation();
     };
 
+    area.addEventListener("pointerdown", onPress);
+    area.addEventListener("click", onClickCapture, true);
     drawing.addEventListener("click", onClick);
     window.addEventListener("keydown", onKeyDown);
     window.addEventListener("keyup", onKeyUp);
     window.addEventListener("blur", stop);
     // The event does not bubble.
-    window.addEventListener("beforetoggle", makeRoom, true);
+    window.addEventListener("beforetoggle", onListToggle, true);
     window.addEventListener("pagehide", remember);
     window.addEventListener("pageshow", resume);
     return () => {
       cancelAnimationFrame(frame);
       approach?.stop();
       drag.dispose();
+      area.removeEventListener("pointerdown", onPress);
+      area.removeEventListener("click", onClickCapture, true);
       drawing.removeEventListener("click", onClick);
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", stop);
-      window.removeEventListener("beforetoggle", makeRoom, true);
+      window.removeEventListener("beforetoggle", onListToggle, true);
       window.removeEventListener("pagehide", remember);
       window.removeEventListener("pageshow", resume);
       remember();

@@ -780,13 +780,13 @@ test.describe("the whole route", () => {
     }
 
     // From the last Main Work the route goes on past the Sub Works to the way out.
-    await walkUntilIn(page, "서브 작품 전시실", "a");
+    await walkUntilIn(page, "그 외 작품 전시실", "a");
     await walkUntilIn(page, "나가는 길", "a");
   });
 
   test("lets a visitor skip ahead through a side door", async ({ page }) => {
     await standInFrontOf(page, "/works/stockspoon", "스톡스푼");
-    await walkUntilIn(page, "서브 작품 전시실", "d", "s");
+    await walkUntilIn(page, "그 외 작품 전시실", "d", "s");
   });
 
   test("shows the Sub Works in one Gallery, each with its own page", async ({
@@ -794,7 +794,7 @@ test.describe("the whole route", () => {
   }) => {
     for (const { ko, path } of pages.slice(5, 10)) {
       await standInFrontOf(page, path, ko);
-      await expect(currentRoom(page)).toHaveText("서브 작품 전시실");
+      await expect(currentRoom(page)).toHaveText("그 외 작품 전시실");
       await page.keyboard.press("Enter");
       await expect(page).toHaveURL(path);
     }
@@ -870,6 +870,31 @@ test.describe("the direct list", () => {
         await tabTo(page, link);
         await page.keyboard.press("Enter");
       });
+    });
+
+    test("a tap outside the open list only closes it, and the next tap teleports", async ({
+      page,
+    }) => {
+      await page.goto("/exhibition");
+      await walkToWork(page);
+      // The visitor's own room to the west, clear of the list
+      const westFloor = { position: { x: 20, y: 280 } };
+      for (const tapOutside of [
+        () => floor(page).tap(westFloor),
+        () => prompt(page).tap({ position: { x: 4, y: 4 } }),
+      ]) {
+        await listButton(page).tap();
+        await expect(list(page)).toBeVisible();
+        await tapOutside();
+        await expect(list(page)).toBeHidden();
+        // Long enough for a teleport or an approach to show
+        await page.waitForTimeout(500);
+        await expect(page).toHaveURL("/exhibition");
+        await expect(prompt(page)).toBeVisible();
+      }
+
+      await floor(page).tap(westFloor);
+      await expect(prompt(page)).toHaveCount(0);
     });
 
     test("the open list stays whole when the screen turns wide", async ({
