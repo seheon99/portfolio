@@ -471,6 +471,63 @@ test.describe("visiting a Work", () => {
     await expect(prompt(page)).toBeVisible();
   });
 
+  test("headings keep Korean words whole on every page", async ({ page }) => {
+    for (const { path } of pages) {
+      await page.goto(path);
+      const breaks = await page
+        .locator("h1, h2")
+        .evaluateAll((headings) =>
+          headings.map((heading) => getComputedStyle(heading).wordBreak)
+        );
+      expect(breaks.length, path).toBeGreaterThan(0);
+      expect(new Set(breaks), path).toEqual(new Set(["keep-all"]));
+    }
+  });
+
+  test("Escape from a Work reached by walking puts the visitor where they stood", async ({
+    page,
+  }) => {
+    await page.goto("/exhibition");
+    await walkToWork(page);
+    await page.keyboard.press("Enter");
+    await expectWorkPage(page);
+
+    await page.keyboard.press("Escape");
+
+    await expect(page).toHaveURL("/exhibition");
+    await expect(currentRoom(page)).toHaveText("스톡스푼 전시실");
+    await expect(prompt(page)).toBeVisible();
+  });
+
+  test("Escape from a Work opened by its address enters in front of it", async ({
+    page,
+  }) => {
+    await page.goto("/works/stockspoon");
+    // Escape is only listened for once the page has loaded, so it is pressed until the visitor leaves.
+    await expect(async () => {
+      await page.keyboard.press("Escape");
+      await expect(page).toHaveURL("/exhibition", { timeout: 500 });
+    }).toPass({ timeout: 15_000 });
+
+    await expect(page).toHaveURL("/exhibition");
+    await expect(currentRoom(page)).toHaveText("스톡스푼 전시실");
+    await expect(prompt(page)).toBeVisible();
+  });
+
+  test("Escape with no card open leaves the floor plan as it is", async ({
+    page,
+  }) => {
+    await page.goto("/exhibition");
+    await walkToWork(page);
+
+    await page.keyboard.press("Escape");
+
+    await expect(page).toHaveURL("/exhibition");
+    await expect(currentRoom(page)).toHaveText("스톡스푼 전시실");
+    await expect(prompt(page)).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
   /** How many times larger the Work's drawing gets on screen before its page opens. */
   async function growthOnApproach(page: Page) {
     // Waits until the measuring has begun, because the page can open at once.
@@ -523,18 +580,40 @@ test.describe("visiting a Work", () => {
 
       const lastHeading = page.getByRole("heading", { level: 2 }).last();
       await expect(lastHeading).not.toBeInViewport();
-      await page.mouse.wheel(0, 5000);
-      await expect(lastHeading).toBeInViewport();
+      // The page is long, so scroll until its last heading shows.
+      await expect(async () => {
+        await page.mouse.wheel(0, 2000);
+        await expect(lastHeading).toBeInViewport({ timeout: 100 });
+      }).toPass({ timeout: 15_000 });
     });
   });
 });
 
-/** The invitation that appears near an Exhibit. */
-const exhibitPrompt = (page: Page, exhibit: string) =>
-  page.getByRole("button", { name: `${exhibit} 보기`, exact: true });
+/** The five Exhibits of 스톡스푼: the short name on the plan and in the list, and a word from the card's title. */
+const exhibitsOf = {
+  team: { name: "팀·역할·기술", card: "팀, 역할, 기술" },
+  storage: { name: "시세 저장", card: "400번의 저장을 2번으로" },
+  subscription: { name: "구독 연결", card: "서비스 흐름에 맞춘 구독 연결" },
+  reconnect: { name: "연결 교체", card: "12시간마다 끊기던 시세 연결" },
+  llm: { name: "LLM과 코드", card: "추론은 LLM, 계산은 코드" },
+} as const;
+type ExhibitKey = keyof typeof exhibitsOf;
 
-const card = (page: Page, exhibit: string) =>
-  page.getByRole("dialog", { name: exhibit });
+const card = (page: Page, key: ExhibitKey) =>
+  page.getByRole("dialog", { name: exhibitsOf[key].card });
+
+/** An Exhibit's panel on the floor plan. */
+const panel = (page: Page, key: ExhibitKey) =>
+  page.locator("svg text", {
+    hasText: new RegExp(`^${exhibitsOf[key].name}$`),
+  });
+
+/** Teleports in front of the Work first, so that the panels around it are in view. */
+async function standAtWork(page: Page) {
+  await page.goto("/works/stockspoon");
+  await page.getByRole("link", { name: "전시장으로 돌아가기" }).click();
+  await expect(prompt(page)).toBeVisible();
+}
 
 test.describe("looking at an Exhibit", () => {
   async function walkUntilVisible(
@@ -549,58 +628,88 @@ test.describe("looking at an Exhibit", () => {
     for (const key of keys) await page.keyboard.up(key);
   }
 
-  /** The team stands south-west of the Work. */
-  async function walkToTeam(page: Page) {
-    await walkToWork(page);
-    await walkUntilVisible(page, exhibitPrompt(page, "팀"), "s", "a");
+  /** From the front of the Work, north a little and then west until the reconnect card opens beside the visitor. */
+  async function walkToReconnect(page: Page) {
+    await standAtWork(page);
+    await walkFor(page, 150, "w");
+    await walkUntilVisible(page, card(page, "reconnect"), "a");
   }
 
-  for (const key of ["Enter", "NumpadEnter", "e"]) {
-    test(`${key} opens the card of the Exhibit nearby and Escape closes it`, async ({
-      page,
-    }) => {
-      await page.goto("/exhibition");
-      await walkToTeam(page);
-      await page.keyboard.press(key);
-
-      await expect(card(page, "팀")).toBeVisible();
-      await expect(card(page, "팀")).toContainText("견본");
-      await expect(page).toHaveURL("/exhibition");
-
-      await page.keyboard.press("Escape");
-
-      await expect(card(page, "팀")).toBeHidden();
-      await expect(currentRoom(page)).toHaveText("스톡스푼 전시실");
-      await expect(exhibitPrompt(page, "팀")).toBeVisible();
-    });
-  }
-
-  test("walking away closes the card", async ({ page }) => {
-    await page.goto("/exhibition");
-    await walkToTeam(page);
-    await page.keyboard.press("Enter");
-    await expect(card(page, "팀")).toBeVisible();
-
-    // Away from the team, back to the Work.
-    await walkUntilVisible(page, prompt(page), "w");
-
-    await expect(card(page, "팀")).toBeHidden();
-    await expect(page.getByRole("application")).toBeFocused();
-  });
-
-  test("after a card opened without walking, Enter opens what the visitor walks to", async ({
+  test("walking next to an Exhibit opens its card, and walking away closes it", async ({
     page,
   }) => {
     await page.goto("/exhibition");
-    await page.getByRole("button", { name: "스톡스푼 기술" }).press("Enter");
-    await expect(card(page, "기술")).toBeVisible();
+    await walkToReconnect(page);
+
+    // Opened by walking: the card does not take focus, and is announced politely.
+    await expect(card(page, "reconnect")).not.toBeFocused();
+    await expect(
+      card(page, "reconnect").getByRole("button", { name: "닫기" })
+    ).not.toBeFocused();
+    await expect(card(page, "reconnect").getByRole("heading")).toHaveCSS(
+      "word-break",
+      "keep-all"
+    );
+    await expect(card(page, "reconnect")).toHaveAttribute(
+      "aria-live",
+      "polite"
+    );
+    await expect(card(page, "reconnect")).toContainText(
+      "부하 시험에서 시세 전달 177건이"
+    );
+
+    // Away from the reconnect panel, back to the Work.
+    await walkUntilVisible(page, prompt(page), "d");
+    await expect(card(page, "reconnect")).toBeHidden();
+  });
+
+  test("walking from one Exhibit to its neighbour swaps the card", async ({
+    page,
+  }) => {
+    await page.goto("/exhibition");
+    await standAtWork(page);
+    await panel(page, "team").click();
+    await expect(card(page, "team")).toBeVisible();
+
+    await walkUntilVisible(page, card(page, "storage"), "s");
+
+    await expect(card(page, "team")).toBeHidden();
+    await expect(page.locator("dialog[open]")).toHaveCount(1);
+  });
+
+  test("standing in front of a Work opens no card", async ({ page }) => {
+    await page.goto("/exhibition");
+    await standAtWork(page);
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+  });
+
+  test("Escape closes the card, which stays closed until the visitor walks away and back", async ({
+    page,
+  }) => {
+    await page.goto("/exhibition");
+    await walkToReconnect(page);
+
     await page.keyboard.press("Escape");
+    await expect(card(page, "reconnect")).toBeHidden();
+    // Still next to the panel, so the card does not open again.
+    await page.waitForTimeout(500);
+    await expect(card(page, "reconnect")).toBeHidden();
 
-    await walkToTeam(page);
-    await page.keyboard.press("Enter");
+    await walkUntilVisible(page, prompt(page), "d");
+    await walkToReconnect(page);
+  });
 
-    await expect(card(page, "팀")).toBeVisible();
-    await expect(card(page, "기술")).toBeHidden();
+  test("a click on the panel opens the card again after it was closed", async ({
+    page,
+  }) => {
+    await standAtWork(page);
+    await panel(page, "reconnect").click();
+    await expect(card(page, "reconnect")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(card(page, "reconnect")).toBeHidden();
+
+    await panel(page, "reconnect").click();
+    await expect(card(page, "reconnect")).toBeVisible();
   });
 
   test("the arrow keys scroll a card that is longer than the screen", async ({
@@ -608,8 +717,10 @@ test.describe("looking at an Exhibit", () => {
   }) => {
     await page.setViewportSize({ width: 800, height: 320 });
     await page.goto("/exhibition");
-    await page.getByRole("button", { name: "스톡스푼 기술" }).press("Enter");
-    const end = card(page, "기술").getByRole("paragraph").last();
+    await page
+      .getByRole("button", { name: "스톡스푼 팀·역할·기술" })
+      .press("Enter");
+    const end = card(page, "team").getByRole("paragraph").last();
     await expect(end).not.toBeInViewport();
 
     await expect(async () => {
@@ -618,83 +729,61 @@ test.describe("looking at an Exhibit", () => {
     }).toPass({ timeout: 15_000 });
   });
 
-  test("the nearest gets the prompt when a Work and an Exhibit are both near", async ({
-    page,
-  }) => {
-    await page.goto("/exhibition");
-    await walkToWork(page);
-
-    // Along the Work, which stays near, up to the technology panel beside it.
-    await walkUntilVisible(page, exhibitPrompt(page, "기술"), "w", "d");
-    await expect(prompt(page)).toHaveCount(0);
-  });
-
-  for (const exhibit of ["팀", "역할", "기술"]) {
-    test(`the keyboard opens and closes the ${exhibit} card without walking`, async ({
+  for (const key of Object.keys(exhibitsOf) as ExhibitKey[]) {
+    test(`the keyboard opens and closes the ${exhibitsOf[key].name} card from the list`, async ({
       page,
     }) => {
       await page.goto("/exhibition");
-      const control = page.getByRole("button", { name: `스톡스푼 ${exhibit}` });
+      const control = page.getByRole("button", {
+        name: `스톡스푼 ${exhibitsOf[key].name}`,
+        exact: true,
+      });
       await expect(async () => {
         await page.keyboard.press("Tab");
         await expect(control).toBeFocused({ timeout: 100 });
       }).toPass();
       await page.keyboard.press("Enter");
-      await expect(card(page, exhibit)).toBeFocused();
+      await expect(card(page, key)).toBeFocused();
 
       await page.keyboard.press("Escape");
-      await expect(card(page, exhibit)).toBeHidden();
+      await expect(card(page, key)).toBeHidden();
       await expect(control).toBeFocused();
 
       await page.keyboard.press("Enter");
       await page.keyboard.press("Tab");
       await expect(
-        card(page, exhibit).getByRole("button", { name: "닫기" })
+        card(page, key).getByRole("button", { name: "닫기" })
       ).toBeFocused();
       // A key held a little too long repeats, but does not open the card again.
       await page.keyboard.down("Enter");
       await page.keyboard.down("Enter");
       await page.keyboard.up("Enter");
-      await expect(card(page, exhibit)).toBeHidden();
+      await expect(card(page, key)).toBeHidden();
       await expect(control).toBeFocused();
-      await expect(currentRoom(page)).toHaveText("입구");
+      await expect(currentRoom(page)).toHaveText("스톡스푼 전시실");
     });
   }
 
-  /** An Exhibit's panel on the floor plan. */
-  const panel = (page: Page, exhibit: string) =>
-    page.locator("svg text", { hasText: new RegExp(`^${exhibit}$`) });
-
-  /** Teleports in front of the Work first, so that the panels around it are in view. */
-  async function standAtWork(page: Page) {
-    await page.goto("/works/stockspoon");
-    await page.getByRole("link", { name: "전시장으로 돌아가기" }).click();
-    await expect(prompt(page)).toBeVisible();
-  }
-
-  for (const exhibit of ["팀", "역할", "기술"]) {
-    test(`a click on the ${exhibit} panel puts the visitor next to it, where Enter opens it`, async ({
+  for (const key of Object.keys(exhibitsOf) as ExhibitKey[]) {
+    test(`a click on the ${exhibitsOf[key].name} panel opens its card`, async ({
       page,
     }) => {
       await standAtWork(page);
-      await panel(page, exhibit).click();
-      await expect(exhibitPrompt(page, exhibit)).toBeVisible();
-      await page.keyboard.press("Enter");
-      await expect(card(page, exhibit)).toBeVisible();
+      await panel(page, key).click();
+      await expect(card(page, key)).toBeVisible();
     });
   }
 
   test("teleporting away closes the card", async ({ page }) => {
     await standAtWork(page);
-    await panel(page, "팀").click();
-    await exhibitPrompt(page, "팀").click();
-    await expect(card(page, "팀")).toBeVisible();
+    await panel(page, "team").click();
+    await expect(card(page, "team")).toBeVisible();
 
-    // The floor of the room to the west
-    await floor(page).click({ position: { x: 150, y: 200 } });
+    // The floor of the Gallery to the east, which the card on the left does not cover
+    await floor(page).click({ position: { x: 900, y: 420 } });
 
-    await expect(card(page, "팀")).toBeHidden();
-    await expect(currentRoom(page)).toHaveText("입구");
+    await expect(card(page, "team")).toBeHidden();
+    await expect(currentRoom(page)).toHaveText("줍줍 전시실");
   });
 
   test.describe("on a phone", () => {
@@ -706,21 +795,20 @@ test.describe("looking at an Exhibit", () => {
     test("a card and the direct list leave each other room", async ({
       page,
     }) => {
-      for (const exhibit of ["팀", "기술"]) {
+      for (const key of ["team", "llm"] as const) {
         await standAtWork(page);
-        await panel(page, exhibit).tap();
-        await exhibitPrompt(page, exhibit).tap();
-        await expect(card(page, exhibit)).toBeVisible();
+        await panel(page, key).tap();
+        await expect(card(page, key)).toBeVisible();
         // Playwright only taps what nothing covers.
         await listButton(page).tap();
-        await expect(card(page, exhibit)).toBeHidden();
+        await expect(card(page, key)).toBeHidden();
         const list = page.getByRole("navigation", { name: "작품 목록" });
         await expect(list).toBeVisible();
         await list.getByText("작품 목록").tap();
         await listButton(page).tap();
         await expect(list).toBeHidden();
-        // Touching the list has not moved the visitor.
-        await expect(exhibitPrompt(page, exhibit)).toBeVisible();
+        // The card stays closed while the visitor stands there.
+        await expect(card(page, key)).toBeHidden();
       }
     });
 
@@ -728,26 +816,25 @@ test.describe("looking at an Exhibit", () => {
       page,
     }) => {
       await standAtWork(page);
-      await panel(page, "팀").tap();
-      await exhibitPrompt(page, "팀").tap();
-      await card(page, "팀").getByText("인원", { exact: true }).tap();
-      await expect(card(page, "팀")).toBeVisible();
-      await card(page, "팀").getByRole("button", { name: "닫기" }).tap();
-      await expect(exhibitPrompt(page, "팀")).toBeVisible();
+      await panel(page, "team").tap();
+      await card(page, "team").getByText("6명이", { exact: false }).tap();
+      await expect(card(page, "team")).toBeVisible();
+      await card(page, "team").getByRole("button", { name: "닫기" }).tap();
+      await expect(card(page, "team")).toBeHidden();
     });
 
-    test("taps open and close a card that fits the screen", async ({
+    test("a tap on a panel opens a card that fits the screen, and closes it", async ({
       page,
     }) => {
-      await page.goto("/exhibition");
-      await walkToTeam(page);
-      await exhibitPrompt(page, "팀").tap();
-      await expect(card(page, "팀")).toBeInViewport({ ratio: 1 });
+      await standAtWork(page);
+      await panel(page, "reconnect").tap();
+      await expect(card(page, "reconnect")).toBeInViewport({ ratio: 1 });
 
-      await card(page, "팀").getByRole("button", { name: "닫기" }).tap();
+      await card(page, "reconnect").getByRole("button", { name: "닫기" }).tap();
+      await expect(card(page, "reconnect")).toBeHidden();
 
-      await expect(card(page, "팀")).toBeHidden();
-      await expect(exhibitPrompt(page, "팀")).toBeVisible();
+      await panel(page, "reconnect").tap();
+      await expect(card(page, "reconnect")).toBeVisible();
     });
   });
 });
@@ -1186,15 +1273,28 @@ test.describe("addresses", () => {
     test(`${path} is prerendered with its own title and description`, async ({
       page,
     }) => {
-      await expectPrerendered(page, path, ko, new RegExp(ko));
+      // The approved one-liner is the description of 스톡스푼; the other pages name themselves.
+      await expectPrerendered(
+        page,
+        path,
+        ko,
+        path === "/works/stockspoon"
+          ? "AI와의 모의투자 대결로 매매 판단을 연습하는 서비스"
+          : new RegExp(ko)
+      );
       const heading = page.getByRole("heading", { level: 1 });
       await expect(heading).toContainText(ko);
       await expect(heading).toContainText(en);
-      await expect(
-        page.getByText("견본: 이 페이지의 글과 그림은 실제 내용이 아닙니다.", {
-          exact: true,
-        })
-      ).toBeVisible();
+      // Only the sample pages say they are samples; 스톡스푼 is the approved text.
+      const sample = page.getByText(
+        "견본: 이 페이지의 글과 그림은 실제 내용이 아닙니다.",
+        { exact: true }
+      );
+      if (path === "/works/stockspoon") {
+        await expect(sample).toHaveCount(0);
+      } else {
+        await expect(sample).toBeVisible();
+      }
     });
   }
 });

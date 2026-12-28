@@ -26,7 +26,7 @@ export function ExhibitList({
               }}
               className="flex min-h-11 w-full cursor-pointer items-center px-4 text-sm font-bold whitespace-nowrap focus-visible:bg-accent focus-visible:text-on-accent focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-on-accent"
             >
-              {topic.title.ko} {name.ko}
+              {topic.title.ko} {name}
             </button>
           </li>
         ))

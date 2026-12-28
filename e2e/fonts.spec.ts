@@ -58,11 +58,13 @@ test.describe("brand fonts", () => {
         fonts: ["Exhibition Korean Display", "Exhibition Latin Display"],
       },
       {
-        text: page.getByRole("heading", { name: "문제" }),
+        text: page.getByRole("heading", { name: "문제", exact: true }),
         fonts: ["Exhibition Korean Display"],
       },
       {
-        text: page.getByText("여기에 다룬 문제를 씁니다."),
+        text: page.getByText("투자가 처음이면 돈을 잃을까 두렵습니다.", {
+          exact: false,
+        }),
         fonts: ["Exhibition Body"],
       },
       {

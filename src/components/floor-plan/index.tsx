@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import type {
-  ExhibitPlace,
   Point,
   FloorPlan as Plan,
   WorkPlace,
@@ -28,11 +27,12 @@ import { ExhibitCard, type CardSide } from "./exhibit-card";
 import { ExhibitList } from "./exhibit-list";
 import { PlanDrawing, SHEET_MARGIN } from "./plan-drawing";
 import { Burst, pop } from "./pop";
-import { ExhibitPrompt, ExitPrompt, PagePrompt } from "./prompt";
+import { ExitPrompt, PagePrompt } from "./prompt";
 import { TitleBlock } from "./title-block";
 import { recallPosition, rememberPosition } from "./visit";
 import { Visitor } from "./visitor";
 import {
+  exhibitNear,
   exitNear,
   headingOf,
   isWalkingKey,
@@ -46,6 +46,7 @@ import {
 
 export { Arrival } from "./arrival";
 export { SeenWork } from "./seen";
+export { EscapeReturn } from "./escape-return";
 
 /** The brand's bold motion. */
 const approachMotion = { duration: 0.36, ease: [0.7, 0, 0.2, 1] as const };
@@ -69,26 +70,21 @@ export function FloorPlan({
   const approachRef = useRef<() => void>(undefined);
   const leaveRef = useRef<() => void>(undefined);
   const cardActionsRef = useRef<{
-    open: (id: Exhibit["id"]) => void;
+    open: (id: Exhibit["id"], walking?: boolean) => void;
     close: () => void;
+    dismiss: () => void;
   }>(undefined);
   const router = useRouter();
   const [room, setRoom] = useState(() => roomAt(plan, plan.entrance));
-  const [nearby, setNearby] = useState<WorkPlace | ExhibitPlace>();
+  const [nearby, setNearby] = useState<WorkPlace>();
   const [atExit, setAtExit] = useState(false);
-  const [card, setCard] = useState<{ id: Exhibit["id"]; side: CardSide }>();
+  const [card, setCard] = useState<{
+    id: Exhibit["id"];
+    side: CardSide;
+    walking: boolean;
+  }>();
   const exhibits = useMemo(() => topics.flatMap((t) => t.exhibits), [topics]);
-  const topicNearby =
-    nearby &&
-    topics.find(({ id, exhibits }) =>
-      "workId" in nearby
-        ? id === nearby.workId
-        : exhibits.some((exhibit) => exhibit.id === nearby.exhibitId)
-    );
-  const exhibitNearby =
-    nearby && "exhibitId" in nearby
-      ? exhibits.find((exhibit) => exhibit.id === nearby.exhibitId)
-      : undefined;
+  const topicNearby = nearby && topics.find(({ id }) => id === nearby.workId);
 
   // A layout effect, so a returning visitor never sees the plan from the entrance first.
   useLayoutEffect(() => {
@@ -103,12 +99,17 @@ export function FloorPlan({
       const { top, bottom } = area.getBoundingClientRect();
       return top < innerHeight / 2 && bottom > innerHeight / 2;
     };
+    // Once any of the plan has scrolled in, the plan owns the walking keys, so a key pressed mid-scroll never scrolls the page back.
+    // At rest on the first screen the plan starts exactly one view below, so the tolerance only covers rounding.
+    const scrolledIn = () => area.getBoundingClientRect().top < innerHeight - 2;
     let position = recallPosition(plan);
     let angle = 0;
     let camera: Camera | undefined;
     let approach: ReturnType<typeof animate> | undefined;
     let leaving = false;
     let openCard: { id: Exhibit["id"]; openedAt: Point } | undefined;
+    // An Exhibit whose card the visitor closed, which stays closed until the visitor walks away from it.
+    let dismissed: Exhibit["id"] | undefined;
     let lastTime = performance.now();
     let frame = requestAnimationFrame(tick);
 
@@ -124,7 +125,8 @@ export function FloorPlan({
       lastTime = time;
       if (leaving) return;
       if (!inView()) {
-        heldKeys.clear();
+        // Keys held while the plan scrolls in wait for it; they are dropped once the page is back on the first screen.
+        if (!scrolledIn()) heldKeys.clear();
         return;
       }
 
@@ -134,18 +136,25 @@ export function FloorPlan({
         angle = angleTo(heading);
       }
       setRoom(roomAt(plan, position));
-      const place = placeNear(plan, position);
-      setNearby(place);
+      setNearby(placeNear(plan, position));
       setAtExit(exitNear(plan, position));
-      if (openCard && position !== openCard.openedAt) {
-        const isNearCard =
-          place && "exhibitId" in place && place.exhibitId === openCard.id;
-        if (!isNearCard) {
-          // The prompt that opened the card is gone, so focus goes to the plan instead.
-          if (document.activeElement?.closest("dialog"))
-            planRef.current!.focus();
-          cardActionsRef.current!.close();
-        }
+      // Next to an Exhibit its card opens by itself. Only the nearest one is open, and a swap does not close first.
+      const exhibit = exhibitNear(plan, position);
+      if (!exhibit) dismissed = undefined;
+      else if (
+        exhibit.exhibitId !== openCard?.id &&
+        exhibit.exhibitId !== dismissed
+      )
+        cardActionsRef.current!.open(exhibit.exhibitId, true);
+      if (
+        openCard &&
+        openCard.id !== exhibit?.exhibitId &&
+        position !== openCard.openedAt
+      ) {
+        // The card that was open is gone, so focus goes to the plan if it was in the card.
+        if (document.activeElement?.closest("dialog"))
+          planRef.current!.focus({ preventScroll: true });
+        cardActionsRef.current!.close();
       }
       visitorRef.current!.setAttribute(
         "transform",
@@ -198,11 +207,18 @@ export function FloorPlan({
     };
 
     cardActionsRef.current = {
-      open(id) {
+      open(id, walking = false) {
         if (leaving) return;
-        stop();
-        // On a phone, the direct list opens over the plan, where the card goes.
-        document.querySelector<HTMLElement>("[popover]")?.hidePopover?.();
+        // Walking next to an Exhibit does not stop the walk, and does not take focus.
+        if (!walking) {
+          stop();
+          dismissed = undefined;
+          // On a phone, the direct list opens over the plan, where the card goes.
+          document.querySelector<HTMLElement>("[popover]")?.hidePopover?.();
+          // Opening an Exhibit from the list brings the visitor next to it, as a tap on it does.
+          const spot = plan.exhibitPlaces.find((p) => p.exhibitId === id);
+          if (spot) position = spot.front;
+        }
         openCard = { id, openedAt: position };
         // Away from the visitor, who stays in sight.
         const view = viewSize();
@@ -213,9 +229,17 @@ export function FloorPlan({
         );
         setCard({
           id,
+          walking,
           side: {
-            x: at.x > view.width / 2 ? "left" : "right",
+            // Left, unless the visitor is in the way of it: the Exhibits sit mostly on the right of the room.
+            x:
+              at.x > Math.min(384, view.width / 2 - 48) + 56 ? "left" : "right",
             y: at.y > view.height / 2 ? "top" : "bottom",
+            // On a phone the card takes the height between the visitor, with room for the Exhibit beside them, and the edge.
+            room:
+              at.y > view.height / 2
+                ? Math.max(0, at.y - 56 - 64)
+                : Math.max(0, view.height - at.y - 56 - 8),
           },
         });
       },
@@ -223,16 +247,18 @@ export function FloorPlan({
         openCard = undefined;
         setCard(undefined);
       },
+      // Closed by the visitor: it stays closed while they stand next to this Exhibit.
+      dismiss() {
+        if (openCard) dismissed = openCard.id;
+        cardActionsRef.current!.close();
+      },
     };
 
     /** Opens the page of the Work or the card of the Exhibit nearby. */
     function openNearby() {
       if (openCard) return;
       if (exitNear(plan, position)) return leaveRef.current!();
-      const place = placeNear(plan, position);
-      if (!place) return;
-      if ("workId" in place) approachRef.current!();
-      else cardActionsRef.current!.open(place.exhibitId);
+      if (placeNear(plan, position)) approachRef.current!();
     }
 
     // A click, not a pointerup: otherwise the prompt can appear under the finger in time to receive the click.
@@ -246,6 +272,8 @@ export function FloorPlan({
       );
       const from = position;
       if (place) {
+        // Clicking an Exhibit opens its card again, even if the visitor closed it there.
+        if ("exhibitId" in place) dismissed = undefined;
         position = place.front;
         angle = angleTo({
           x: place.drawing.x + place.drawing.width / 2 - position.x,
@@ -265,12 +293,31 @@ export function FloorPlan({
     }
 
     function onKeyDown(event: KeyboardEvent) {
-      // Keys belong to the first screen while the plan is not in view, so the page can still scroll.
-      if (!inView()) return;
+      // Keys belong to the first screen until the plan has scrolled in, so the page can still scroll.
+      if (!scrolledIn()) return;
       const target = event.target as Element;
       const focusedCard = target.closest("dialog");
       // macOS sends no keyup while Command is held, so a shortcut also ends the walk.
       if (event.ctrlKey || event.metaKey || event.altKey) return stop();
+      // Page Up and Home would scroll the page back to the first screen, so the plan keeps them for itself.
+      if (event.code === "PageUp" || event.code === "Home") {
+        if (!focusedCard) event.preventDefault();
+        return;
+      }
+      if (!inView()) {
+        // Walking keys wait for the plan to come into view, so the page does not scroll back while it scrolls in.
+        if (isWalkingKey(event.code) && !focusedCard) {
+          event.preventDefault();
+          heldKeys.add(event.code);
+          // The plan brings itself into view, so the page does not settle back on the first screen.
+          if (!event.repeat)
+            area.scrollIntoView({
+              block: "start",
+              behavior: reducedMotion.matches ? "auto" : "smooth",
+            });
+        }
+        return;
+      }
       const isEnter = event.code === "Enter" || event.code === "NumpadEnter";
       if (event.code === "KeyE" || isEnter) {
         // Enter on a focused link or button already works that control.
@@ -280,7 +327,12 @@ export function FloorPlan({
         if (!event.repeat && !worksControl) openNearby();
         return;
       }
-      if (event.code === "Escape") return cardActionsRef.current!.close();
+      if (event.code === "Escape") {
+        // A held key repeats, and an IME composition uses Escape to cancel itself; neither closes a card.
+        if (openCard && !event.repeat && !event.isComposing)
+          cardActionsRef.current!.dismiss();
+        return;
+      }
       if (!isWalkingKey(event.code)) return;
       // In a card too long for the screen, the up and down arrows read on.
       const scrollsCard =
@@ -292,7 +344,8 @@ export function FloorPlan({
       // A visitor who walks is done with the list of Exhibits, and Enter is for what they walk to.
       const isElsewhere =
         target !== document.body && !planRef.current!.contains(target);
-      if (isElsewhere && !focusedCard) planRef.current!.focus();
+      if (isElsewhere && !focusedCard)
+        planRef.current!.focus({ preventScroll: true });
       heldKeys.add(event.code);
     }
     const onKeyUp = (event: KeyboardEvent) => heldKeys.delete(event.code);
@@ -315,7 +368,7 @@ export function FloorPlan({
       if (!(event.target as Element).matches("[popover]")) return;
       listOpen = (event as ToggleEvent).newState === "open";
       // The list takes the place of an open card.
-      if (listOpen && openCard) cardActionsRef.current!.close();
+      if (listOpen && openCard) cardActionsRef.current!.dismiss();
     };
     const onPress = () => {
       pressedWithList = listOpen;
@@ -387,16 +440,10 @@ export function FloorPlan({
           data-accent={topicNearby?.accent}
           className={twcn("absolute top-0 left-0", card && "invisible")}
         >
-          {topicNearby && !exhibitNearby && (
+          {topicNearby && (
             <PagePrompt
               topic={topicNearby}
               onOpen={() => approachRef.current?.()}
-            />
-          )}
-          {exhibitNearby && (
-            <ExhibitPrompt
-              exhibit={exhibitNearby}
-              onOpen={() => cardActionsRef.current?.open(exhibitNearby.id)}
             />
           )}
           {atExit && <ExitPrompt onOpen={() => leaveRef.current?.()} />}
@@ -413,7 +460,8 @@ export function FloorPlan({
             exhibit={exhibit}
             topicTitle={topic.title.ko}
             side={card?.id === exhibit.id ? card.side : undefined}
-            onClose={() => cardActionsRef.current?.close()}
+            walking={card?.id === exhibit.id && card.walking}
+            onClose={() => cardActionsRef.current?.dismiss()}
           />
         ))
       )}

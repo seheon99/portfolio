@@ -38,6 +38,12 @@ export interface ExhibitPlace extends Place {
   exhibitId: Exhibit["id"];
 }
 
+/** Where a Main Work's summary and key figure stand in its room. */
+export interface RoomText {
+  workId: Topic["id"];
+  at: Point;
+}
+
 export interface FloorPlan extends Pick<Rect, "width" | "height"> {
   entrance: Point;
   /** Rooms do not overlap, and neighbours meet in the middle of their wall. */
@@ -45,6 +51,8 @@ export interface FloorPlan extends Pick<Rect, "width" | "height"> {
   walls: readonly Rect[];
   workPlaces: readonly WorkPlace[];
   exhibitPlaces: readonly ExhibitPlace[];
+  summaries: readonly RoomText[];
+  keyFigures: readonly RoomText[];
   /** The way out, in the room at the end of the route. */
   exit: Place;
   /** The corners of the suggested way from the entrance to the way out. */
@@ -219,23 +227,36 @@ export const floorPlan: FloorPlan = {
     },
   ],
   exhibitPlaces: [
-    // A row from the west wall to the side door, without a gap a visitor could get caught in
+    // The corridor from the west door to the east door, at the height of the route, stays clear of Exhibits.
     {
       exhibitId: "stockspoon-team",
-      drawing: { x: 420, y: 440, width: 205, height: 44 },
-      front: { x: 520, y: 400 },
+      drawing: { x: 866, y: 40, width: 124, height: 50 },
+      front: { x: 846, y: 65 },
     },
     {
-      exhibitId: "stockspoon-role",
-      drawing: { x: 645, y: 440, width: 205, height: 44 },
-      front: { x: 750, y: 400 },
+      exhibitId: "stockspoon-storage",
+      drawing: { x: 866, y: 110, width: 124, height: 50 },
+      front: { x: 846, y: 135 },
     },
     {
-      exhibitId: "stockspoon-technology",
-      drawing: { x: 900, y: 30, width: 70, height: 160 },
-      front: { x: 935, y: 235 },
+      exhibitId: "stockspoon-subscription",
+      drawing: { x: 866, y: 180, width: 124, height: 50 },
+      front: { x: 846, y: 205 },
+    },
+    {
+      exhibitId: "stockspoon-llm-code",
+      drawing: { x: 420, y: 60, width: 124, height: 46 },
+      front: { x: 482, y: 30 },
+    },
+    {
+      exhibitId: "stockspoon-reconnect",
+      drawing: { x: 420, y: 150, width: 124, height: 46 },
+      front: { x: 482, y: 222 },
     },
   ],
+  // The key figure stands in the west of the room, below the route and out of the way of the prompt; the summary is under it.
+  summaries: [{ workId: "stockspoon", at: { x: 460, y: 474 } }],
+  keyFigures: [{ workId: "stockspoon", at: { x: 460, y: 396 } }],
   exit: {
     drawing: { x: 60, y: 930, width: 220, height: 90 },
     front: { x: 170, y: 880 },
