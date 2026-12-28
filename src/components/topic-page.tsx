@@ -159,14 +159,12 @@ function EntryView({
   const Drawing = drawings[entry.drawing];
   return (
     <div className="mt-8">
-      <div className="border-2 border-line">
+      {entry.heading && (
+        <h3 className="font-display text-xl font-extrabold">{entry.heading}</h3>
+      )}
+      <div className="mt-3 border-2 border-line">
         <Drawing label={label} />
       </div>
-      {entry.heading && (
-        <h3 className="mt-6 font-display text-xl font-extrabold">
-          {entry.heading}
-        </h3>
-      )}
       {asList ? (
         <ul className="mt-3 grid gap-2">
           {entry.points.map((point) => (

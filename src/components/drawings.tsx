@@ -262,24 +262,24 @@ function ModuleLlmCode({ label }: DrawingProps) {
 /** 1:50, articles: similar articles become one group, and one LLM call per group draws a graph of companies and events. */
 function ModuleArticles({ label }: DrawingProps) {
   return (
-    <Frame label={label} width={480} height={240}>
-      {[40, 100, 160].map((y) => (
+    <Frame label={label} width={480} height={260}>
+      {[30, 84, 138].map((y) => (
         <Box key={y} x={12} y={y} width={90} height={34} text="기사" />
       ))}
-      {[57, 117, 177].map((cy) => (
-        <Arrow key={cy} from={[102, cy]} to={[150, 123]} />
+      {[47, 101, 155].map((cy) => (
+        <Arrow key={cy} from={[102, cy]} to={[150, 107]} />
       ))}
-      <Box x={150} y={100} width={100} height={46} text="묶음" />
-      <Arrow from={[250, 123]} to={[290, 123]} />
-      <Box x={290} y={100} width={120} height={46} text="LLM 한 번" />
-      <Edge from={[200, 206]} to={[300, 200]} />
-      <Edge from={[300, 200]} to={[380, 196]} />
-      <Edge from={[380, 196]} to={[450, 206]} />
-      <Arrow from={[350, 146]} to={[368, 175]} />
-      <Node cx={200} cy={206} text="사건" />
-      <Node cx={300} cy={200} text="기업" />
-      <Node cx={380} cy={196} text="사건" />
-      <Node cx={450} cy={206} text="기업" />
+      <Box x={150} y={84} width={100} height={46} text="묶음" />
+      <Arrow from={[250, 107]} to={[290, 107]} />
+      <Box x={290} y={84} width={120} height={46} text="LLM 한 번" />
+      <Edge from={[90, 215]} to={[200, 190]} />
+      <Edge from={[200, 190]} to={[310, 215]} />
+      <Edge from={[310, 215]} to={[400, 185]} />
+      <Arrow from={[370, 130]} to={[388.5, 163.9]} />
+      <Node cx={90} cy={215} text="사건" />
+      <Node cx={200} cy={190} text="기업" />
+      <Node cx={310} cy={215} text="사건" />
+      <Node cx={400} cy={185} text="기업" />
     </Frame>
   );
 }

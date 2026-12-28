@@ -254,9 +254,9 @@ export const floorPlan: FloorPlan = {
       front: { x: 482, y: 222 },
     },
   ],
-  // The summary and key figure stand in the west of the room, below the Exhibit panels.
-  summaries: [{ workId: "stockspoon", at: { x: 430, y: 440 } }],
-  keyFigures: [{ workId: "stockspoon", at: { x: 430, y: 300 } }],
+  // The key figure stands in the west of the room, below the route and out of the way of the prompt; the summary is under it.
+  summaries: [{ workId: "stockspoon", at: { x: 462, y: 490 } }],
+  keyFigures: [{ workId: "stockspoon", at: { x: 462, y: 360 } }],
   exit: {
     drawing: { x: 60, y: 930, width: 220, height: 90 },
     front: { x: 170, y: 880 },
