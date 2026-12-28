@@ -19,7 +19,7 @@ export const PlanDrawing = memo(function PlanDrawing({
   exhibits: readonly Exhibit[];
 }) {
   const { width, height, entrance, rooms, walls, route } = plan;
-  const { workPlaces, exhibitPlaces } = plan;
+  const { workPlaces, exhibitPlaces, exit } = plan;
   const columns = edges(rooms.flatMap((r) => [r.x, r.x + r.width]));
   const rows = edges(rooms.flatMap((r) => [r.y, r.y + r.height]));
 
@@ -152,6 +152,19 @@ export const PlanDrawing = memo(function PlanDrawing({
           </g>
         );
       })}
+
+      {/* A door with its name, which leads out of the exhibition */}
+      <g role="img" aria-label="출구">
+        <rect {...exit.drawing} className="fill-sheet" strokeWidth="2.4" />
+        <text
+          x={exit.drawing.x + exit.drawing.width / 2}
+          y={exit.drawing.y + exit.drawing.height / 2 + 6}
+          textAnchor="middle"
+          className="fill-content stroke-none font-display text-[18px] font-extrabold"
+        >
+          출구
+        </text>
+      </g>
     </g>
   );
 });

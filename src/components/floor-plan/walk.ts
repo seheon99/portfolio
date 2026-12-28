@@ -64,9 +64,11 @@ export function canStand(plan: FloorPlan, at: Point) {
     at.x > 0 && at.y > 0 && at.x < plan.width && at.y < plan.height;
   return (
     inside &&
-    [...plan.walls, ...places(plan).map((p) => p.drawing)].every(
-      (solid) => distanceTo(solid, at) >= VISITOR_RADIUS
-    )
+    [
+      ...plan.walls,
+      plan.exit.drawing,
+      ...places(plan).map((p) => p.drawing),
+    ].every((solid) => distanceTo(solid, at) >= VISITOR_RADIUS)
   );
 }
 
@@ -111,6 +113,11 @@ export const placeNear = (plan: FloorPlan, at: Point) =>
         roomAt(plan, drawing) === roomAt(plan, at)
     )
     .sort((a, b) => distanceTo(a.drawing, at) - distanceTo(b.drawing, at))[0];
+
+/** Whether the visitor is close enough to the exit, in its room, to leave. */
+export const exitNear = (plan: FloorPlan, at: Point) =>
+  distanceTo(plan.exit.drawing, at) < NEARBY &&
+  roomAt(plan, plan.exit.drawing) === roomAt(plan, at);
 
 function distanceTo(rect: Rect, { x, y }: Point) {
   return Math.hypot(
