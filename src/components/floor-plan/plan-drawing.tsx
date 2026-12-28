@@ -3,6 +3,7 @@ import { memo } from "react";
 import { METRE, type FloorPlan, type Point } from "@/entities/floor-plan";
 import type { Exhibit, Topic } from "@/entities/work";
 
+import { drawings } from "../drawings";
 import { SampleDrawing } from "../sample-drawing";
 
 /** Space around the building for grid bubbles and dimensions. */
@@ -19,7 +20,7 @@ export const PlanDrawing = memo(function PlanDrawing({
   exhibits: readonly Exhibit[];
 }) {
   const { width, height, entrance, rooms, walls, route } = plan;
-  const { workPlaces, exhibitPlaces, exit } = plan;
+  const { workPlaces, exhibitPlaces, exit, summaries, keyFigures } = plan;
   const columns = edges(rooms.flatMap((r) => [r.x, r.x + r.width]));
   const rows = edges(rooms.flatMap((r) => [r.y, r.y + r.height]));
 
@@ -102,14 +103,61 @@ export const PlanDrawing = memo(function PlanDrawing({
                 x={x + width / 2}
                 y={y + height / 2 + 5}
                 textAnchor="middle"
-                className="fill-content stroke-none font-display text-[15px] font-extrabold"
+                className="fill-content stroke-none font-display text-[18px] font-extrabold"
               >
-                {exhibit.name.ko}
+                {exhibit.name}
               </text>
             </g>
           );
         })}
       </g>
+
+      {/* A Main Work's summary and key figure, which the room shows to every visitor. */}
+      {summaries.map(({ workId, at }) => {
+        const topic = topics.find((t) => t.id === workId);
+        if (!topic?.summary) return null;
+        return (
+          <text
+            key={workId}
+            x={at.x}
+            y={at.y}
+            className="fill-content stroke-none text-[18px]"
+          >
+            {topic.summary}
+          </text>
+        );
+      })}
+      {keyFigures.map(({ workId, at }) => {
+        const topic = topics.find((t) => t.id === workId);
+        if (!topic?.keyFigure) return null;
+        const { value, lines } = topic.keyFigure;
+        return (
+          <g
+            key={workId}
+            role="img"
+            aria-label={[value, ...lines].join(" ")}
+            className="fill-content stroke-none"
+          >
+            <text
+              x={at.x}
+              y={at.y + 40}
+              className="font-display text-[56px] font-black"
+            >
+              {value}
+            </text>
+            {lines.map((line, i) => (
+              <text
+                key={line}
+                x={at.x}
+                y={at.y + 72 + i * 26}
+                className="text-[18px]"
+              >
+                {line}
+              </text>
+            ))}
+          </g>
+        );
+      })}
 
       {workPlaces.map(({ workId, drawing, front }) => {
         const topic = topics.find((t) => t.id === workId);
@@ -132,7 +180,14 @@ export const PlanDrawing = memo(function PlanDrawing({
               />
             )}
             <svg {...drawing}>
-              <SampleDrawing title={topic.title.ko} />
+              {topic.mainDrawing ? (
+                (() => {
+                  const Drawing = drawings[topic.mainDrawing];
+                  return <Drawing label={`${topic.title.ko} 도면`} fill />;
+                })()
+              ) : (
+                <SampleDrawing title={topic.title.ko} />
+              )}
             </svg>
             <rect {...drawing} strokeWidth="2.4" />
             <text

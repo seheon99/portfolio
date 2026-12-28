@@ -48,7 +48,7 @@ export function ExhibitPrompt({
       }}
       className={promptClassName}
     >
-      <Invitation to={exhibit.name.ko} />
+      <Invitation to={exhibit.name} />
     </button>
   );
 }

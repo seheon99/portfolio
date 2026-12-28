@@ -3,7 +3,6 @@ import { useId, useLayoutEffect, useRef } from "react";
 import type { Exhibit } from "@/entities/work";
 import { twcn } from "@/utilities";
 
-import { SampleDrawing } from "../sample-drawing";
 import { KeyHint } from "./key-hint";
 
 /** The half of the view a card covers: beside the visitor on a wide screen, above or below them on a phone. */
@@ -38,7 +37,7 @@ export function ExhibitCard({
     card.focus();
   }, [isOpen]);
 
-  const { name, isSample, figure, paragraphs, facts } = exhibit;
+  const { title, isSample, paragraphs, points } = exhibit;
   return (
     <dialog
       ref={cardRef}
@@ -59,9 +58,9 @@ export function ExhibitCard({
         <div className="py-2">
           <p className="text-xs/5 text-content-soft">{topicTitle}</p>
           <h2 id={headingId} className="font-display text-xl/7 font-extrabold">
-            {name.ko}{" "}
-            <span lang="en" className="text-sm font-bold">
-              {name.en}
+            {title.ko}
+            <span lang="en" className="block text-sm font-bold">
+              {title.en}
             </span>
           </h2>
         </div>
@@ -81,32 +80,14 @@ export function ExhibitCard({
             견본: 이 카드의 내용은 실제 내용이 아닙니다.
           </p>
         )}
-        {figure && (
-          <figure>
-            <div className="border border-line">
-              <SampleDrawing title={name.ko} />
-            </div>
-            <figcaption className="mt-1 text-sm text-content-soft">
-              {figure.caption}
-            </figcaption>
-          </figure>
-        )}
         {paragraphs?.map((paragraph, i) => (
           <p key={i}>{paragraph}</p>
         ))}
-        {facts && (
-          <dl className="border-t border-line">
-            {facts.map(({ label, value }) => (
-              <div
-                key={label}
-                className="grid grid-cols-[5rem_1fr] border-b border-line py-1.5"
-              >
-                <dt className="text-sm/7 text-content-soft">{label}</dt>
-                <dd>{value}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
+        {points?.map(({ label, text }) => (
+          <p key={label}>
+            <strong>{label}:</strong> {text}
+          </p>
+        ))}
       </div>
     </dialog>
   );
