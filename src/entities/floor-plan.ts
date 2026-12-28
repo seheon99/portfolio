@@ -45,6 +45,8 @@ export interface FloorPlan extends Pick<Rect, "width" | "height"> {
   walls: readonly Rect[];
   workPlaces: readonly WorkPlace[];
   exhibitPlaces: readonly ExhibitPlace[];
+  /** The way out, in the room at the end of the route. */
+  exit: Place;
   /** The corners of the suggested way from the entrance to the way out. */
   route: readonly Point[];
 }
@@ -166,7 +168,6 @@ export const floorPlan: FloorPlan = {
       name: machineRoom.title.ko,
       ...{ x: 0, y: MIDDLE, width: 400, height: MACHINE_ROOM_SOUTH - MIDDLE },
     },
-    // The exit will stand here.
     {
       name: "나가는 길",
       x: 0,
@@ -235,6 +236,10 @@ export const floorPlan: FloorPlan = {
       front: { x: 935, y: 235 },
     },
   ],
+  exit: {
+    drawing: { x: 60, y: 930, width: 220, height: 90 },
+    front: { x: 170, y: 880 },
+  },
   route: [
     { x: 80, y: NORTH_AISLE },
     { x: 1900, y: NORTH_AISLE },
