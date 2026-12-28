@@ -171,6 +171,22 @@ test.describe("from the first screen into the floor plan", () => {
 
     await expectFloorPlanInView(page);
   });
+
+  test("PageUp and Home do not take the visitor back to the first screen from the floor plan", async ({
+    page,
+  }) => {
+    await page.goto("/?effect=organic");
+    await page.getByRole("link", { name: "전시장 입장" }).click();
+    await expectFloorPlanInView(page);
+
+    // Wait for a smooth scroll to start before checking that the page stayed.
+    await page.keyboard.press("PageUp");
+    await page.waitForTimeout(1000);
+    await expectFloorPlanInView(page);
+    await page.keyboard.press("Home");
+    await page.waitForTimeout(1000);
+    await expectFloorPlanInView(page);
+  });
 });
 
 test.describe("a phone visitor on the first screen", () => {

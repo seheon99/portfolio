@@ -281,6 +281,11 @@ export function FloorPlan({
         return;
       }
       if (event.code === "Escape") return cardActionsRef.current!.close();
+      // Page Up and Home would scroll the page back to the first screen, so the plan keeps them for itself.
+      if (event.code === "PageUp" || event.code === "Home") {
+        if (!focusedCard) event.preventDefault();
+        return;
+      }
       if (!isWalkingKey(event.code)) return;
       // In a card too long for the screen, the up and down arrows read on.
       const scrollsCard =
