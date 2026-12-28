@@ -28,9 +28,12 @@ export function Arrival({
       entry?.type === "navigate" &&
       new URL(entry.name).pathname === window.location.pathname;
     // If the router cannot load a page itself, opening a Work becomes an ordinary navigation.
+    // The floor plan is at /exhibition and, after the first screen, on the home page too.
     const fromFloorPlan =
-      document.referrer === new URL("/exhibition", window.location.href).href &&
-      hasRememberedPosition();
+      ["/exhibition", "/"].some(
+        (path) =>
+          document.referrer === new URL(path, window.location.href).href
+      ) && hasRememberedPosition();
     const place = plan.workPlaces.find((p) => p.workId === workId);
     if (openedHere && !fromFloorPlan && place) rememberPosition(place.front);
   }, [plan, workId]);

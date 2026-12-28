@@ -1,12 +1,4 @@
-import { expect, test, type Locator, type Page } from "@playwright/test";
-
-const projectNames = [
-  "Ping Pong",
-  "Dr. Trash",
-  "GiftHub",
-  "F-IT",
-  "Time to Go",
-];
+import { expect, test } from "@playwright/test";
 
 // The artworks' own font files, grouped by the artwork that loads them.
 const artworkFonts = [
@@ -18,48 +10,32 @@ const artworkFonts = [
   { effect: "letters", fonts: ["bagel-fat-one-seheon.ttf"] },
 ];
 
-async function scrollUntilFullyVisible(page: Page, target: Locator) {
-  const viewport = page.viewportSize();
-  if (!viewport) throw new Error("The test page has no viewport");
-
-  // The horizontal scroll only moves after hydration, which also selects the opening artwork.
-  await expect(page.getByRole("tab", { selected: true })).toHaveCount(1);
-
-  for (let step = 0; step < 300; step++) {
-    const box = await target.boundingBox();
-    if (box && box.x >= 0 && box.x + box.width <= viewport.width) return;
-    await page.mouse.wheel(0, 100);
-  }
-  throw new Error("The target never scrolled into the exhibition view");
-}
-
 test.describe("static portfolio", () => {
-  test("hero and all five projects render", async ({ page }) => {
-    // Organic is the lightest artwork, so slow CI runners can scroll and load all five cards in time.
+  test("the first screen shows the seven artworks and the way into the exhibition", async ({
+    page,
+  }) => {
     await page.goto("/?effect=organic");
 
     await expect(
       page.getByRole("heading", { name: "Seheon Yu" })
     ).toBeAttached();
     await expect(page.getByRole("tab")).toHaveCount(7);
-
-    for (const name of projectNames) {
-      // Project images are lazy-loaded, so each one is scrolled into view before it is checked.
-      const image = page.getByRole("img", { name: `image of ${name}` });
-      await scrollUntilFullyVisible(page, image);
-      await expect
-        .poll(
-          () =>
-            image.evaluate((el: HTMLImageElement) =>
-              el.complete ? el.naturalWidth : 0
-            ),
-          { timeout: 15_000 }
-        )
-        .toBeGreaterThan(0);
-    }
+    await expect(page.getByRole("link", { name: "전시장 입장" })).toBeVisible();
   });
 
-  test("same-origin assets, all three artwork fonts and the project data file load from the static output", async ({
+  test("the old project strip and its dialogs are gone from the first screen", async ({
+    page,
+  }) => {
+    await page.goto("/");
+
+    await expect(page.getByRole("tab")).toHaveCount(7);
+    await expect(page.getByText(/Scroll down/)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /핑퐁/ })).toHaveCount(0);
+    await expect(page.getByRole("img", { name: /^image of / })).toHaveCount(0);
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
+  test("same-origin assets and all three artwork fonts load from the static output", async ({
     page,
     baseURL,
   }) => {
@@ -108,30 +84,7 @@ test.describe("static portfolio", () => {
       }
     }
 
-    const data = await page.request.get("/raw.json");
-    expect(data.status()).toBe(200);
-    expect(await data.json()).toHaveLength(projectNames.length);
-
     expect(failures).toEqual([]);
-  });
-
-  test("a project's detail dialog opens and closes", async ({ page }) => {
-    await page.goto("/");
-
-    await scrollUntilFullyVisible(
-      page,
-      page.getByRole("button", { name: /핑퐁/ })
-    );
-    await page.getByRole("button", { name: /핑퐁/ }).click();
-
-    const dialog = page.getByRole("dialog");
-    await expect(
-      dialog.getByRole("heading", { name: "핑퐁", exact: true })
-    ).toBeVisible();
-
-    await page.keyboard.press("Escape");
-    // The dialog is removed from the DOM when closed. A hidden-but-present dialog would not count as closed.
-    await expect(dialog).toHaveCount(0);
   });
 
   test("a valid ?effect= link selects that artwork", async ({ page }) => {

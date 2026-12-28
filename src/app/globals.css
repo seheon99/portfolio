@@ -101,3 +101,14 @@
 }
 
 @import "tailwindcss";
+
+/* On the home page, the first screen and the floor plan are full-height sections that snap into place. */
+html:has(#first-screen) {
+  scroll-snap-type: y mandatory;
+  scroll-behavior: smooth;
+}
+@media (prefers-reduced-motion: reduce) {
+  html:has(#first-screen) {
+    scroll-behavior: auto;
+  }
+}

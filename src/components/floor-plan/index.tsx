@@ -98,6 +98,11 @@ export function FloorPlan({
     const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
     const heldKeys = new Set<string>();
     const drag = trackDrag(area);
+    // On the home page the plan is one section of the scroll; only the section in view takes keys and walks.
+    const inView = () => {
+      const { top, bottom } = area.getBoundingClientRect();
+      return top < innerHeight / 2 && bottom > innerHeight / 2;
+    };
     let position = recallPosition(plan);
     let angle = 0;
     let camera: Camera | undefined;
@@ -118,6 +123,10 @@ export function FloorPlan({
       const seconds = Math.min((time - lastTime) / 1000, 0.05);
       lastTime = time;
       if (leaving) return;
+      if (!inView()) {
+        heldKeys.clear();
+        return;
+      }
 
       const heading = drag.heading() ?? headingOf(heldKeys);
       if (heading.x || heading.y) {
@@ -256,6 +265,8 @@ export function FloorPlan({
     }
 
     function onKeyDown(event: KeyboardEvent) {
+      // Keys belong to the first screen while the plan is not in view, so the page can still scroll.
+      if (!inView()) return;
       const target = event.target as Element;
       const focusedCard = target.closest("dialog");
       // macOS sends no keyup while Command is held, so a shortcut also ends the walk.
