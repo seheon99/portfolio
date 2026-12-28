@@ -212,3 +212,96 @@ test.describe("a phone visitor on the first screen", () => {
     await expectFirstScreenInView(page);
   });
 });
+
+/** How much of the floor plan is in view, from 0 to 1. */
+const planInView = (page: Page) =>
+  page.evaluate(() => {
+    const { top, height } = document
+      .querySelector('[role="application"]')!
+      .getBoundingClientRect();
+    return Math.min(1, Math.max(0, (innerHeight - top) / height));
+  });
+
+/** Where the visitor is drawn, as the transform the plan gives it. */
+const visitorAt = (page: Page) =>
+  page.evaluate(() =>
+    document
+      .querySelector('[aria-label="관람객"]')!
+      .parentElement!.getAttribute("transform")
+  );
+
+/** Wheels the page a little at a time until this much of the plan is in view. */
+async function scrollInTo(page: Page, fraction: number) {
+  await page.mouse.move(640, 360);
+  for (let i = 0; i < 500 && (await planInView(page)) < fraction; i++) {
+    await page.mouse.wheel(0, 10);
+    await page.waitForTimeout(20);
+  }
+}
+
+/** Holds ArrowUp until the page rests on the plan, repeating the key as a keyboard does, then keeps it a moment more. */
+async function holdUpUntilPlanRests(page: Page) {
+  const end = Date.now() + 15_000;
+  for (;;) {
+    await page.keyboard.down("ArrowUp");
+    await page.waitForTimeout(50);
+    const rested = await page.evaluate(
+      () =>
+        Math.round(
+          document
+            .querySelector('[role="application"]')!
+            .getBoundingClientRect().top
+        ) === 0 && Math.round(window.scrollY) === window.innerHeight
+    );
+    if (rested || Date.now() > end) break;
+  }
+  await page.waitForTimeout(300);
+  await page.keyboard.up("ArrowUp");
+}
+
+test.describe("ArrowUp while the plan scrolls in", () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  for (const fraction of [0.05, 0.3, 0.7, 0.95]) {
+    test(`held at ${fraction * 100}% of the plan in view, it rests on the plan and walks`, async ({
+      page,
+    }) => {
+      await page.goto("/?effect=organic");
+      await expectFirstScreenInView(page);
+      const before = await visitorAt(page);
+
+      await scrollInTo(page, fraction);
+      await holdUpUntilPlanRests(page);
+
+      await expectFloorPlanInView(page);
+      await expect.poll(() => visitorAt(page)).not.toBe(before);
+    });
+  }
+
+  test("held after a click on a Work on the plan, then scrolling in again", async ({
+    page,
+  }) => {
+    await page.goto("/?effect=organic");
+    await page.mouse.move(640, 360);
+    await page.mouse.wheel(0, 600);
+    await expectFloorPlanInView(page);
+
+    // A click on the floor below the Work moves the visitor there.
+    const drawing = (await page
+      .getByRole("img", { name: /스톡스푼/ })
+      .boundingBox())!;
+    await page.mouse.click(
+      drawing.x + drawing.width / 2,
+      drawing.y + drawing.height + 60
+    );
+    await page.mouse.wheel(0, -600);
+    await expect.poll(() => scrollY(page)).toBe(0);
+    const before = await visitorAt(page);
+
+    await scrollInTo(page, 0.5);
+    await holdUpUntilPlanRests(page);
+
+    await expectFloorPlanInView(page);
+    await expect.poll(() => visitorAt(page)).not.toBe(before);
+  });
+});

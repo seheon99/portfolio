@@ -99,6 +99,9 @@ export function FloorPlan({
       const { top, bottom } = area.getBoundingClientRect();
       return top < innerHeight / 2 && bottom > innerHeight / 2;
     };
+    // Once any of the plan has scrolled in, the plan owns the walking keys, so a key pressed mid-scroll never scrolls the page back.
+    // At rest on the first screen the plan starts exactly one view below, so the tolerance only covers rounding.
+    const scrolledIn = () => area.getBoundingClientRect().top < innerHeight - 2;
     let position = recallPosition(plan);
     let angle = 0;
     let camera: Camera | undefined;
@@ -122,7 +125,8 @@ export function FloorPlan({
       lastTime = time;
       if (leaving) return;
       if (!inView()) {
-        heldKeys.clear();
+        // Keys held while the plan scrolls in wait for it; they are dropped once the page is back on the first screen.
+        if (!scrolledIn()) heldKeys.clear();
         return;
       }
 
@@ -148,7 +152,8 @@ export function FloorPlan({
         position !== openCard.openedAt
       ) {
         // The card that was open is gone, so focus goes to the plan if it was in the card.
-        if (document.activeElement?.closest("dialog")) planRef.current!.focus();
+        if (document.activeElement?.closest("dialog"))
+          planRef.current!.focus({ preventScroll: true });
         cardActionsRef.current!.close();
       }
       visitorRef.current!.setAttribute(
@@ -283,12 +288,31 @@ export function FloorPlan({
     }
 
     function onKeyDown(event: KeyboardEvent) {
-      // Keys belong to the first screen while the plan is not in view, so the page can still scroll.
-      if (!inView()) return;
+      // Keys belong to the first screen until the plan has scrolled in, so the page can still scroll.
+      if (!scrolledIn()) return;
       const target = event.target as Element;
       const focusedCard = target.closest("dialog");
       // macOS sends no keyup while Command is held, so a shortcut also ends the walk.
       if (event.ctrlKey || event.metaKey || event.altKey) return stop();
+      // Page Up and Home would scroll the page back to the first screen, so the plan keeps them for itself.
+      if (event.code === "PageUp" || event.code === "Home") {
+        if (!focusedCard) event.preventDefault();
+        return;
+      }
+      if (!inView()) {
+        // Walking keys wait for the plan to come into view, so the page does not scroll back while it scrolls in.
+        if (isWalkingKey(event.code) && !focusedCard) {
+          event.preventDefault();
+          heldKeys.add(event.code);
+          // The plan brings itself into view, so the page does not settle back on the first screen.
+          if (!event.repeat)
+            area.scrollIntoView({
+              block: "start",
+              behavior: reducedMotion.matches ? "auto" : "smooth",
+            });
+        }
+        return;
+      }
       const isEnter = event.code === "Enter" || event.code === "NumpadEnter";
       if (event.code === "KeyE" || isEnter) {
         // Enter on a focused link or button already works that control.
@@ -304,11 +328,6 @@ export function FloorPlan({
           cardActionsRef.current!.dismiss();
         return;
       }
-      // Page Up and Home would scroll the page back to the first screen, so the plan keeps them for itself.
-      if (event.code === "PageUp" || event.code === "Home") {
-        if (!focusedCard) event.preventDefault();
-        return;
-      }
       if (!isWalkingKey(event.code)) return;
       // In a card too long for the screen, the up and down arrows read on.
       const scrollsCard =
@@ -320,7 +339,8 @@ export function FloorPlan({
       // A visitor who walks is done with the list of Exhibits, and Enter is for what they walk to.
       const isElsewhere =
         target !== document.body && !planRef.current!.contains(target);
-      if (isElsewhere && !focusedCard) planRef.current!.focus();
+      if (isElsewhere && !focusedCard)
+        planRef.current!.focus({ preventScroll: true });
       heldKeys.add(event.code);
     }
     const onKeyUp = (event: KeyboardEvent) => heldKeys.delete(event.code);
