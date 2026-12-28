@@ -542,13 +542,6 @@ const exhibitsOf = {
 } as const;
 type ExhibitKey = keyof typeof exhibitsOf;
 
-/** The invitation that appears near an Exhibit. */
-const exhibitPrompt = (page: Page, key: ExhibitKey) =>
-  page.getByRole("button", {
-    name: `${exhibitsOf[key].name} 보기`,
-    exact: true,
-  });
-
 const card = (page: Page, key: ExhibitKey) =>
   page.getByRole("dialog", { name: exhibitsOf[key].card });
 
@@ -578,62 +571,82 @@ test.describe("looking at an Exhibit", () => {
     for (const key of keys) await page.keyboard.up(key);
   }
 
-  /** From the front of the Work, walking west to the reconnect panel, whose invitation then shows. */
+  /** From the front of the Work, north a little and then west until the reconnect card opens beside the visitor. */
   async function walkToReconnect(page: Page) {
-    await walkToWork(page);
-    await walkUntilVisible(page, exhibitPrompt(page, "reconnect"), "a");
+    await standAtWork(page);
+    await walkFor(page, 150, "w");
+    await walkUntilVisible(page, card(page, "reconnect"), "a");
   }
 
-  for (const key of ["Enter", "NumpadEnter", "e"]) {
-    test(`${key} opens the card of the Exhibit nearby and Escape closes it`, async ({
-      page,
-    }) => {
-      await page.goto("/exhibition");
-      await walkToReconnect(page);
-      await page.keyboard.press(key);
-
-      await expect(card(page, "reconnect")).toBeVisible();
-      await expect(card(page, "reconnect")).toContainText(
-        "부하 시험에서 시세 전달 177건이"
-      );
-      await expect(page).toHaveURL("/exhibition");
-
-      await page.keyboard.press("Escape");
-
-      await expect(card(page, "reconnect")).toBeHidden();
-      await expect(currentRoom(page)).toHaveText("스톡스푼 전시실");
-      await expect(exhibitPrompt(page, "reconnect")).toBeVisible();
-    });
-  }
-
-  test("walking away closes the card", async ({ page }) => {
+  test("walking next to an Exhibit opens its card, and walking away closes it", async ({
+    page,
+  }) => {
     await page.goto("/exhibition");
     await walkToReconnect(page);
-    await page.keyboard.press("Enter");
-    await expect(card(page, "reconnect")).toBeVisible();
+
+    // Opened by walking: the card does not take focus, and is announced politely.
+    await expect(card(page, "reconnect")).not.toBeFocused();
+    await expect(card(page, "reconnect")).toHaveAttribute(
+      "aria-live",
+      "polite"
+    );
+    await expect(card(page, "reconnect")).toContainText(
+      "부하 시험에서 시세 전달 177건이"
+    );
 
     // Away from the reconnect panel, back to the Work.
     await walkUntilVisible(page, prompt(page), "d");
-
     await expect(card(page, "reconnect")).toBeHidden();
     await expect(page.getByRole("application")).toBeFocused();
   });
 
-  test("after a card opened without walking, Enter opens what the visitor walks to", async ({
+  test("walking from one Exhibit to its neighbour swaps the card", async ({
     page,
   }) => {
     await page.goto("/exhibition");
-    await page
-      .getByRole("button", { name: "스톡스푼 시세 저장" })
-      .press("Enter");
-    await expect(card(page, "storage")).toBeVisible();
-    await page.keyboard.press("Escape");
+    await standAtWork(page);
+    await panel(page, "team").click();
+    await expect(card(page, "team")).toBeVisible();
 
+    await walkUntilVisible(page, card(page, "storage"), "s");
+
+    await expect(card(page, "team")).toBeHidden();
+    await expect(page.locator("dialog[open]")).toHaveCount(1);
+  });
+
+  test("standing in front of a Work opens no card", async ({ page }) => {
+    await page.goto("/exhibition");
+    await standAtWork(page);
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+  });
+
+  test("Escape closes the card, which stays closed until the visitor walks away and back", async ({
+    page,
+  }) => {
+    await page.goto("/exhibition");
     await walkToReconnect(page);
-    await page.keyboard.press("Enter");
 
+    await page.keyboard.press("Escape");
+    await expect(card(page, "reconnect")).toBeHidden();
+    // Still next to the panel, so the card does not open again.
+    await page.waitForTimeout(500);
+    await expect(card(page, "reconnect")).toBeHidden();
+
+    await walkUntilVisible(page, prompt(page), "d");
+    await walkToReconnect(page);
+  });
+
+  test("a click on the panel opens the card again after it was closed", async ({
+    page,
+  }) => {
+    await standAtWork(page);
+    await panel(page, "reconnect").click();
     await expect(card(page, "reconnect")).toBeVisible();
-    await expect(card(page, "storage")).toBeHidden();
+    await page.keyboard.press("Escape");
+    await expect(card(page, "reconnect")).toBeHidden();
+
+    await panel(page, "reconnect").click();
+    await expect(card(page, "reconnect")).toBeVisible();
   });
 
   test("the arrow keys scroll a card that is longer than the screen", async ({
@@ -653,19 +666,8 @@ test.describe("looking at an Exhibit", () => {
     }).toPass({ timeout: 15_000 });
   });
 
-  test("the nearest gets the prompt when a Work and an Exhibit are both near", async ({
-    page,
-  }) => {
-    await page.goto("/exhibition");
-    await walkToWork(page);
-
-    // Along the Work, which stays near, up to the reconnect panel beside it.
-    await walkUntilVisible(page, exhibitPrompt(page, "reconnect"), "a");
-    await expect(prompt(page)).toHaveCount(0);
-  });
-
   for (const key of Object.keys(exhibitsOf) as ExhibitKey[]) {
-    test(`the keyboard opens and closes the ${exhibitsOf[key].name} card without walking`, async ({
+    test(`the keyboard opens and closes the ${exhibitsOf[key].name} card from the list`, async ({
       page,
     }) => {
       await page.goto("/exhibition");
@@ -695,18 +697,16 @@ test.describe("looking at an Exhibit", () => {
       await page.keyboard.up("Enter");
       await expect(card(page, key)).toBeHidden();
       await expect(control).toBeFocused();
-      await expect(currentRoom(page)).toHaveText("입구");
+      await expect(currentRoom(page)).toHaveText("스톡스푼 전시실");
     });
   }
 
   for (const key of Object.keys(exhibitsOf) as ExhibitKey[]) {
-    test(`a click on the ${exhibitsOf[key].name} panel puts the visitor next to it, where Enter opens it`, async ({
+    test(`a click on the ${exhibitsOf[key].name} panel opens its card`, async ({
       page,
     }) => {
       await standAtWork(page);
       await panel(page, key).click();
-      await expect(exhibitPrompt(page, key)).toBeVisible();
-      await page.keyboard.press("Enter");
       await expect(card(page, key)).toBeVisible();
     });
   }
@@ -714,7 +714,6 @@ test.describe("looking at an Exhibit", () => {
   test("teleporting away closes the card", async ({ page }) => {
     await standAtWork(page);
     await panel(page, "team").click();
-    await exhibitPrompt(page, "team").click();
     await expect(card(page, "team")).toBeVisible();
 
     // The floor of the Gallery to the east, which the card on the left does not cover
@@ -736,7 +735,6 @@ test.describe("looking at an Exhibit", () => {
       for (const key of ["team", "llm"] as const) {
         await standAtWork(page);
         await panel(page, key).tap();
-        await exhibitPrompt(page, key).tap();
         await expect(card(page, key)).toBeVisible();
         // Playwright only taps what nothing covers.
         await listButton(page).tap();
@@ -746,8 +744,8 @@ test.describe("looking at an Exhibit", () => {
         await list.getByText("작품 목록").tap();
         await listButton(page).tap();
         await expect(list).toBeHidden();
-        // Touching the list has not moved the visitor.
-        await expect(exhibitPrompt(page, key)).toBeVisible();
+        // The card stays closed while the visitor stands there.
+        await expect(card(page, key)).toBeHidden();
       }
     });
 
@@ -756,25 +754,24 @@ test.describe("looking at an Exhibit", () => {
     }) => {
       await standAtWork(page);
       await panel(page, "team").tap();
-      await exhibitPrompt(page, "team").tap();
       await card(page, "team").getByText("6명이", { exact: false }).tap();
       await expect(card(page, "team")).toBeVisible();
       await card(page, "team").getByRole("button", { name: "닫기" }).tap();
-      await expect(exhibitPrompt(page, "team")).toBeVisible();
+      await expect(card(page, "team")).toBeHidden();
     });
 
-    test("taps open and close a card that fits the screen", async ({
+    test("a tap on a panel opens a card that fits the screen, and closes it", async ({
       page,
     }) => {
-      await page.goto("/exhibition");
-      await walkToReconnect(page);
-      await exhibitPrompt(page, "reconnect").tap();
+      await standAtWork(page);
+      await panel(page, "reconnect").tap();
       await expect(card(page, "reconnect")).toBeInViewport({ ratio: 1 });
 
       await card(page, "reconnect").getByRole("button", { name: "닫기" }).tap();
-
       await expect(card(page, "reconnect")).toBeHidden();
-      await expect(exhibitPrompt(page, "reconnect")).toBeVisible();
+
+      await panel(page, "reconnect").tap();
+      await expect(card(page, "reconnect")).toBeVisible();
     });
   });
 });

@@ -1,6 +1,6 @@
 import Link from "next/link";
 
-import { topicPath, type Exhibit, type Topic } from "@/entities/work";
+import { topicPath, type Topic } from "@/entities/work";
 
 import { KeyHint } from "./key-hint";
 
@@ -26,30 +26,6 @@ export function PagePrompt({
     >
       <Invitation to={topic.title.ko} />
     </Link>
-  );
-}
-
-/** Invites the visitor to open the card of the Exhibit nearby. */
-export function ExhibitPrompt({
-  exhibit,
-  onOpen,
-}: {
-  exhibit: Exhibit;
-  onOpen: () => void;
-}) {
-  return (
-    <button
-      type="button"
-      aria-haspopup="dialog"
-      onClick={(event) => {
-        // Safari does not focus a clicked button, and closing the card gives focus back.
-        event.currentTarget.focus();
-        onOpen();
-      }}
-      className={promptClassName}
-    >
-      <Invitation to={exhibit.name} />
-    </button>
   );
 }
 

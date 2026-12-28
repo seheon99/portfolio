@@ -11,8 +11,11 @@ import { clamp } from "./camera";
 /** Half the visitor's width: the closest they come to a wall. */
 const VISITOR_RADIUS = 16;
 
-/** How close the visitor comes before a Work or an Exhibit invites them in. */
+/** How close the visitor comes before a Work invites them in. */
 const NEARBY = 110;
+
+/** How close the visitor comes to an Exhibit before its card opens: next to it, not in front of a Work or on the route. */
+const EXHIBIT_NEAR = 40;
 
 /** Plan units per second. */
 const WALKING_SPEED = 300;
@@ -104,12 +107,22 @@ export const places = (plan: FloorPlan): (WorkPlace | ExhibitPlace)[] => [
 export const shownAt = (place: WorkPlace | ExhibitPlace) =>
   "workId" in place ? place.workId : place.exhibitId;
 
-/** The Work, Machine Room topic or Exhibit the visitor stands nearest to, in the same room and close enough to open it. */
+/** The Work or Machine Room topic the visitor stands nearest to, in the same room and close enough to open it. */
 export const placeNear = (plan: FloorPlan, at: Point) =>
-  places(plan)
+  plan.workPlaces
     .filter(
       ({ drawing }) =>
         distanceTo(drawing, at) < NEARBY &&
+        roomAt(plan, drawing) === roomAt(plan, at)
+    )
+    .sort((a, b) => distanceTo(a.drawing, at) - distanceTo(b.drawing, at))[0];
+
+/** The Exhibit the visitor stands next to, in the same room, whose card opens. */
+export const exhibitNear = (plan: FloorPlan, at: Point) =>
+  plan.exhibitPlaces
+    .filter(
+      ({ drawing }) =>
+        distanceTo(drawing, at) < EXHIBIT_NEAR &&
         roomAt(plan, drawing) === roomAt(plan, at)
     )
     .sort((a, b) => distanceTo(a.drawing, at) - distanceTo(b.drawing, at))[0];

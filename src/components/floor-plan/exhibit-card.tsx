@@ -16,12 +16,15 @@ export function ExhibitCard({
   exhibit,
   topicTitle,
   side,
+  walking,
   onClose,
 }: {
   exhibit: Exhibit;
   topicTitle: string;
   /** Where the open card goes. Without it, the card is closed. */
   side: CardSide | undefined;
+  /** Opened by walking next to the Exhibit: it does not take focus, and is announced politely. */
+  walking: boolean;
   onClose: () => void;
 }) {
   const headingId = useId();
@@ -34,8 +37,8 @@ export function ExhibitCard({
     if (!isOpen) return card.close();
     card.show();
     // Not the close button, which an Enter key still held down would press.
-    card.focus();
-  }, [isOpen]);
+    if (!walking) card.focus();
+  }, [isOpen, walking]);
 
   const { title, isSample, paragraphs, points } = exhibit;
   return (
@@ -43,6 +46,7 @@ export function ExhibitCard({
       ref={cardRef}
       tabIndex={-1}
       aria-labelledby={headingId}
+      aria-live={walking ? "polite" : undefined}
       className={twcn(
         "absolute inset-x-2 inset-y-auto row-start-1 row-end-2 m-0 w-auto max-w-none touch-pan-y overflow-y-auto overscroll-contain border-2 border-line bg-sheet text-content",
         // At the top it leaves room for the button of the direct list, which narrow screens show.
