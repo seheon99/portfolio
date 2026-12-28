@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { drawings } from "@/components/drawings";
-import { Arrival, SeenWork } from "@/components/floor-plan";
+import { Arrival, EscapeReturn, SeenWork } from "@/components/floor-plan";
 import { SampleDrawing } from "@/components/sample-drawing";
 import { floorPlan } from "@/entities/floor-plan";
 import type {
@@ -27,6 +27,7 @@ export function TopicPage({ topic }: { topic: Topic }) {
       className="min-h-dvh bg-sheet text-content"
     >
       <Arrival plan={floorPlan} workId={topic.id} />
+      <EscapeReturn />
       {/* The Machine Room is not a Work, so it is not recorded as seen. */}
       {"kind" in topic && <SeenWork workId={topic.id} />}
       <nav
@@ -35,6 +36,7 @@ export function TopicPage({ topic }: { topic: Topic }) {
       >
         <Link
           href="/exhibition"
+          data-return
           className="inline-flex min-h-12 items-center px-6 text-sm font-bold underline-offset-4 focus-visible:outline-3 focus-visible:-outline-offset-4 focus-visible:outline-accent pointer-fine:hover:underline"
         >
           ← 전시장으로 돌아가기

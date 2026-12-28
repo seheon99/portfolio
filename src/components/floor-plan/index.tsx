@@ -46,6 +46,7 @@ import {
 
 export { Arrival } from "./arrival";
 export { SeenWork } from "./seen";
+export { EscapeReturn } from "./escape-return";
 
 /** The brand's bold motion. */
 const approachMotion = { duration: 0.36, ease: [0.7, 0, 0.2, 1] as const };
@@ -298,7 +299,9 @@ export function FloorPlan({
         return;
       }
       if (event.code === "Escape") {
-        if (openCard) cardActionsRef.current!.dismiss();
+        // A held key repeats, and an IME composition uses Escape to cancel itself; neither closes a card.
+        if (openCard && !event.repeat && !event.isComposing)
+          cardActionsRef.current!.dismiss();
         return;
       }
       // Page Up and Home would scroll the page back to the first screen, so the plan keeps them for itself.

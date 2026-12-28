@@ -471,6 +471,50 @@ test.describe("visiting a Work", () => {
     await expect(prompt(page)).toBeVisible();
   });
 
+  test("Escape from a Work reached by walking puts the visitor where they stood", async ({
+    page,
+  }) => {
+    await page.goto("/exhibition");
+    await walkToWork(page);
+    await page.keyboard.press("Enter");
+    await expectWorkPage(page);
+
+    await page.keyboard.press("Escape");
+
+    await expect(page).toHaveURL("/exhibition");
+    await expect(currentRoom(page)).toHaveText("스톡스푼 전시실");
+    await expect(prompt(page)).toBeVisible();
+  });
+
+  test("Escape from a Work opened by its address enters in front of it", async ({
+    page,
+  }) => {
+    await page.goto("/works/stockspoon");
+    // Escape is only listened for once the page has loaded, so it is pressed until the visitor leaves.
+    await expect(async () => {
+      await page.keyboard.press("Escape");
+      await expect(page).toHaveURL("/exhibition", { timeout: 500 });
+    }).toPass({ timeout: 15_000 });
+
+    await expect(page).toHaveURL("/exhibition");
+    await expect(currentRoom(page)).toHaveText("스톡스푼 전시실");
+    await expect(prompt(page)).toBeVisible();
+  });
+
+  test("Escape with no card open leaves the floor plan as it is", async ({
+    page,
+  }) => {
+    await page.goto("/exhibition");
+    await walkToWork(page);
+
+    await page.keyboard.press("Escape");
+
+    await expect(page).toHaveURL("/exhibition");
+    await expect(currentRoom(page)).toHaveText("스톡스푼 전시실");
+    await expect(prompt(page)).toBeVisible();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  });
+
   /** How many times larger the Work's drawing gets on screen before its page opens. */
   async function growthOnApproach(page: Page) {
     // Waits until the measuring has begun, because the page can open at once.
