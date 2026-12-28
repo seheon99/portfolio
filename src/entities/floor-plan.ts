@@ -255,8 +255,8 @@ export const floorPlan: FloorPlan = {
     },
   ],
   // The key figure stands in the west of the room, below the route and out of the way of the prompt; the summary is under it.
-  summaries: [{ workId: "stockspoon", at: { x: 462, y: 490 } }],
-  keyFigures: [{ workId: "stockspoon", at: { x: 462, y: 360 } }],
+  summaries: [{ workId: "stockspoon", at: { x: 460, y: 474 } }],
+  keyFigures: [{ workId: "stockspoon", at: { x: 460, y: 396 } }],
   exit: {
     drawing: { x: 60, y: 930, width: 220, height: 90 },
     front: { x: 170, y: 880 },

@@ -148,8 +148,8 @@ export const PlanDrawing = memo(function PlanDrawing({
             {lines.map((line, i) => (
               <text
                 key={line}
-                x={at.x}
-                y={at.y + 72 + i * 26}
+                x={at.x + 200}
+                y={at.y + 14 + i * 26}
                 className="text-[18px]"
               >
                 {line}
