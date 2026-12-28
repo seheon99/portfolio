@@ -22,7 +22,7 @@ export function ExitPage() {
           나가는 길
         </p>
         <h1 className="mt-10 font-display text-[clamp(2.25rem,8vw,3.5rem)]/[1.2] font-black tracking-tight">
-          지금까지 유세헌이었습니다. 안녕히 가세요.
+          더 좋은 작품으로 찾아뵙겠습니다. 감사합니다.
         </h1>
 
         {seen && (

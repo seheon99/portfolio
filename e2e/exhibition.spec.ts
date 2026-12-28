@@ -814,7 +814,7 @@ test.describe("the whole route", () => {
 });
 
 test.describe("leaving the exhibition", () => {
-  const farewell = "지금까지 유세헌이었습니다. 안녕히 가세요.";
+  const farewell = "더 좋은 작품으로 찾아뵙겠습니다. 감사합니다.";
   const nothingSeen = "아직 본 작품이 없습니다.";
   const exitDrawing = (page: Page) => page.getByRole("img", { name: "출구" });
   const exitPrompt = (page: Page) => page.getByRole("link", { name: "나가기" });
