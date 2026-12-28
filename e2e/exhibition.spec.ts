@@ -68,8 +68,19 @@ test.describe("entering the exhibition", () => {
   });
 
   async function expectFloorPlan(page: Page) {
-    await expect(page).toHaveURL("/exhibition");
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("평면도");
+    // The entrance scrolls the floor plan into view on the home page.
+    await expect(page).toHaveURL(/#exhibition$/);
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          Math.round(
+            document
+              .querySelector('[role="application"]')!
+              .getBoundingClientRect().top
+          )
+        )
+      )
+      .toBe(0);
     await expect(currentRoom(page)).toHaveText("입구");
   }
 

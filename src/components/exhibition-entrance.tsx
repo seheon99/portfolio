@@ -2,10 +2,16 @@ import Link from "next/link";
 
 import { twcn } from "@/utilities";
 
-export function ExhibitionEntrance({ className }: { className?: string }) {
+export function ExhibitionEntrance({
+  href = "/exhibition",
+  className,
+}: {
+  href?: string;
+  className?: string;
+}) {
   return (
     <Link
-      href="/exhibition"
+      href={href}
       className={twcn(
         "flex min-h-12 items-center gap-3 border-2 border-line bg-sheet px-4 text-sm font-extrabold whitespace-nowrap text-content",
         "transition-colors duration-100 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent pointer-fine:hover:bg-line pointer-fine:hover:text-sheet",
