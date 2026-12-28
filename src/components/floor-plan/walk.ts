@@ -59,6 +59,21 @@ export function walk(
   if (canStand(plan, { x, y: to.y })) to.x = x;
   const y = from.y + heading.y * distance;
   if (canStand(plan, { x: to.x, y })) to.y = y;
+  // A diagonal walk can meet a corner head-on, where both axes are blocked. Then the visitor slides round the corner,
+  // on the side of the heading that is free, instead of sticking to it.
+  if (to.x === from.x && to.y === from.y && heading.x && heading.y) {
+    const slides = [
+      { x: -heading.x, y: heading.y },
+      { x: heading.x, y: -heading.y },
+    ];
+    for (const slide of slides) {
+      const at = {
+        x: from.x + (slide.x * distance) / Math.SQRT2,
+        y: from.y + (slide.y * distance) / Math.SQRT2,
+      };
+      if (canStand(plan, at)) return at;
+    }
+  }
   return to;
 }
 
