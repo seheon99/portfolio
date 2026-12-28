@@ -235,6 +235,11 @@ export function FloorPlan({
             x:
               at.x > Math.min(384, view.width / 2 - 48) + 56 ? "left" : "right",
             y: at.y > view.height / 2 ? "top" : "bottom",
+            // On a phone the card takes the height between the visitor, with room for the Exhibit beside them, and the edge.
+            room:
+              at.y > view.height / 2
+                ? Math.max(0, at.y - 56 - 64)
+                : Math.max(0, view.height - at.y - 56 - 8),
           },
         });
       },

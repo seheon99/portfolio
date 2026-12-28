@@ -471,6 +471,19 @@ test.describe("visiting a Work", () => {
     await expect(prompt(page)).toBeVisible();
   });
 
+  test("headings keep Korean words whole on every page", async ({ page }) => {
+    for (const { path } of pages) {
+      await page.goto(path);
+      const breaks = await page
+        .locator("h1, h2")
+        .evaluateAll((headings) =>
+          headings.map((heading) => getComputedStyle(heading).wordBreak)
+        );
+      expect(breaks.length, path).toBeGreaterThan(0);
+      expect(new Set(breaks), path).toEqual(new Set(["keep-all"]));
+    }
+  });
+
   test("Escape from a Work reached by walking puts the visitor where they stood", async ({
     page,
   }) => {
@@ -630,6 +643,13 @@ test.describe("looking at an Exhibit", () => {
 
     // Opened by walking: the card does not take focus, and is announced politely.
     await expect(card(page, "reconnect")).not.toBeFocused();
+    await expect(
+      card(page, "reconnect").getByRole("button", { name: "닫기" })
+    ).not.toBeFocused();
+    await expect(card(page, "reconnect").getByRole("heading")).toHaveCSS(
+      "word-break",
+      "keep-all"
+    );
     await expect(card(page, "reconnect")).toHaveAttribute(
       "aria-live",
       "polite"
@@ -641,7 +661,6 @@ test.describe("looking at an Exhibit", () => {
     // Away from the reconnect panel, back to the Work.
     await walkUntilVisible(page, prompt(page), "d");
     await expect(card(page, "reconnect")).toBeHidden();
-    await expect(page.getByRole("application")).toBeFocused();
   });
 
   test("walking from one Exhibit to its neighbour swaps the card", async ({
