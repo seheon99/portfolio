@@ -245,13 +245,13 @@ export const floorPlan: FloorPlan = {
     },
     {
       exhibitId: "stockspoon-llm-code",
-      drawing: { x: 430, y: 60, width: 150, height: 46 },
-      front: { x: 505, y: 30 },
+      drawing: { x: 420, y: 60, width: 124, height: 46 },
+      front: { x: 482, y: 30 },
     },
     {
       exhibitId: "stockspoon-reconnect",
-      drawing: { x: 430, y: 150, width: 150, height: 46 },
-      front: { x: 505, y: 222 },
+      drawing: { x: 420, y: 150, width: 124, height: 46 },
+      front: { x: 482, y: 222 },
     },
   ],
   // The summary and key figure stand in the west of the room, below the Exhibit panels.

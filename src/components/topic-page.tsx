@@ -158,28 +158,26 @@ function EntryView({
 }) {
   const Drawing = drawings[entry.drawing];
   return (
-    <div className="mt-8 grid gap-6 md:grid-cols-2 md:items-start">
+    <div className="mt-8">
       <div className="border-2 border-line">
         <Drawing label={label} />
       </div>
-      <div>
-        {entry.heading && (
-          <h3 className="font-display text-xl font-extrabold">
-            {entry.heading}
-          </h3>
-        )}
-        {asList ? (
-          <ul className="mt-3 grid gap-2 pl-5">
-            {entry.points.map((point) => (
-              <Point key={point.label} point={point} as="li" />
-            ))}
-          </ul>
-        ) : (
-          entry.points.map((point) => (
-            <Point key={point.label} point={point} as="p" className="mt-3" />
-          ))
-        )}
-      </div>
+      {entry.heading && (
+        <h3 className="mt-6 font-display text-xl font-extrabold">
+          {entry.heading}
+        </h3>
+      )}
+      {asList ? (
+        <ul className="mt-3 grid gap-2">
+          {entry.points.map((point) => (
+            <Point key={point.label} point={point} as="li" />
+          ))}
+        </ul>
+      ) : (
+        entry.points.map((point) => (
+          <Point key={point.label} point={point} as="p" className="mt-3" />
+        ))
+      )}
     </div>
   );
 }
