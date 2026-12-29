@@ -208,12 +208,20 @@ export const PlanDrawing = memo(function PlanDrawing({
         );
       })}
 
-      {/* A door with its name, which leads out of the exhibition */}
-      <g role="img" aria-label="출구">
-        <rect {...exit.drawing} className="fill-sheet" strokeWidth="2.4" />
+      {/* The opening in the outer wall, marked with its name. Pressing it walks the visitor out. */}
+      <g role="img" aria-label="출구" data-exit className="cursor-pointer">
+        <rect
+          x={-60}
+          y={exit.at.y - exit.width / 2}
+          width={84}
+          height={exit.width}
+          pointerEvents="all"
+          fill="transparent"
+          stroke="none"
+        />
         <text
-          x={exit.drawing.x + exit.drawing.width / 2}
-          y={exit.drawing.y + exit.drawing.height / 2 + 6}
+          x={-42}
+          y={exit.at.y + 6}
           textAnchor="middle"
           className="fill-content stroke-none font-display text-[18px] font-extrabold"
         >

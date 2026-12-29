@@ -27,13 +27,12 @@ import { ExhibitCard, type CardSide } from "./exhibit-card";
 import { ExhibitList } from "./exhibit-list";
 import { PlanDrawing, SHEET_MARGIN } from "./plan-drawing";
 import { Burst, pop } from "./pop";
-import { ExitPrompt, PagePrompt } from "./prompt";
+import { PagePrompt } from "./prompt";
 import { TitleBlock } from "./title-block";
 import { recallPosition, rememberPosition } from "./visit";
 import { Visitor } from "./visitor";
 import {
   exhibitNear,
-  exitNear,
   headingOf,
   isWalkingKey,
   nearestFloor,
@@ -41,6 +40,7 @@ import {
   places,
   roomAt,
   shownAt,
+  throughExit,
   walk,
 } from "./walk";
 
@@ -50,6 +50,11 @@ export { EscapeReturn } from "./escape-return";
 
 /** The brand's bold motion. */
 const approachMotion = { duration: 0.36, ease: [0.7, 0, 0.2, 1] as const };
+
+/** The iris closes on the visitor in about a second. */
+const IRIS_SECONDS = 1;
+/** Walking out through the opening takes about as long as the iris. */
+const WALK_OUT_SECONDS = 0.8;
 
 const angleTo = ({ x, y }: Point) => (Math.atan2(y, x) * 180) / Math.PI;
 
@@ -62,13 +67,17 @@ export function FloorPlan({
   topics: readonly Topic[];
 }) {
   const helpId = useId();
+  // Ids cannot hold the colons that useId gives.
+  const irisMask = `iris-${helpId.replace(/:/g, "")}`;
   const planRef = useRef<HTMLDivElement>(null);
   const drawingRef = useRef<SVGSVGElement>(null);
   const visitorRef = useRef<SVGGElement>(null);
   const burstRef = useRef<SVGGElement>(null);
   const promptRef = useRef<HTMLDivElement>(null);
+  const irisRef = useRef<SVGSVGElement>(null);
+  const irisCircleRef = useRef<SVGCircleElement>(null);
   const approachRef = useRef<() => void>(undefined);
-  const leaveRef = useRef<() => void>(undefined);
+  const exitRef = useRef<() => void>(undefined);
   const cardActionsRef = useRef<{
     open: (id: Exhibit["id"], walking?: boolean) => void;
     close: () => void;
@@ -77,7 +86,6 @@ export function FloorPlan({
   const router = useRouter();
   const [room, setRoom] = useState(() => roomAt(plan, plan.entrance));
   const [nearby, setNearby] = useState<WorkPlace>();
-  const [atExit, setAtExit] = useState(false);
   const [card, setCard] = useState<{
     id: Exhibit["id"];
     side: CardSide;
@@ -106,6 +114,9 @@ export function FloorPlan({
     let angle = 0;
     let camera: Camera | undefined;
     let approach: ReturnType<typeof animate> | undefined;
+    // Walking out: the visitor is set down in front of the opening and walks through it. Input is ignored.
+    let exiting = false;
+    // Closing on the visitor: the view is frozen, and the credits follow once the screen is black.
     let leaving = false;
     let openCard: { id: Exhibit["id"]; openedAt: Point } | undefined;
     // An Exhibit whose card the visitor closed, which stays closed until the visitor walks away from it.
@@ -130,14 +141,17 @@ export function FloorPlan({
         return;
       }
 
-      const heading = drag.heading() ?? headingOf(heldKeys);
+      const heading = exiting
+        ? { x: 0, y: 0 }
+        : (drag.heading() ?? headingOf(heldKeys));
       if (heading.x || heading.y) {
         position = walk(plan, position, heading, seconds);
         angle = angleTo(heading);
       }
+      // Walking west into the opening is walking out of the building.
+      if (heading.x < 0 && throughExit(plan, position)) return leaveNow();
       setRoom(roomAt(plan, position));
       setNearby(placeNear(plan, position));
-      setAtExit(exitNear(plan, position));
       // Next to an Exhibit its card opens by itself. Only the nearest one is open, and a swap does not close first.
       const exhibit = exhibitNear(plan, position);
       if (!exhibit) dismissed = undefined;
@@ -180,7 +194,8 @@ export function FloorPlan({
     /** Moves the view towards the Work nearby, then opens its page. */
     approachRef.current = () => {
       const place = placeNear(plan, position);
-      if (!place || !("workId" in place) || !camera || leaving) return;
+      if (!place || !("workId" in place) || !camera || leaving || exiting)
+        return;
       leaving = true;
       const open = () => router.push(topicPath(place.workId));
       if (reducedMotion.matches) return open();
@@ -199,16 +214,77 @@ export function FloorPlan({
       });
     };
 
-    /** Leaves the exhibition for the page that ends the visit. */
-    leaveRef.current = () => {
-      if (leaving || openCard) return;
-      leaving = true;
-      router.push("/exhibition/exit");
-    };
+    /** Closes the view on the visitor in a circle, until the screen is black, then opens the credits. */
+    function closeIris(then: () => void) {
+      const iris = irisRef.current!;
+      const circle = irisCircleRef.current!;
+      const view = viewSize();
+      const at = toView(
+        camera ?? cameraOn(plan, position, view),
+        view,
+        position
+      );
+      // The iris is fixed to the whole screen, so the visitor's place on the plan is offset by the plan's place on it.
+      const { left, top } = planRef.current!.getBoundingClientRect();
+      const x = left + at.x;
+      const y = top + at.y;
+      const screen = { width: innerWidth, height: innerHeight };
+      // Far enough to cover every corner of the screen, so nothing is light when the circle starts.
+      const radius = Math.hypot(
+        Math.max(x, screen.width - x),
+        Math.max(y, screen.height - y)
+      );
+      iris.setAttribute("viewBox", `0 0 ${screen.width} ${screen.height}`);
+      circle.setAttribute("cx", String(x));
+      circle.setAttribute("cy", String(y));
+      circle.setAttribute("r", String(radius));
+      iris.style.display = "block";
+      animate(radius, 0, {
+        duration: IRIS_SECONDS,
+        ease: approachMotion.ease,
+        onUpdate: (r) => circle.setAttribute("r", String(r)),
+        onComplete: then,
+      });
+    }
+
+    /** Leaves through the opening, once. Walking into it from the room is already the way out. */
+    function leaveNow() {
+      if (leaving) return;
+      leaving = exiting = true;
+      stop();
+      cardActionsRef.current!.close();
+      // Back from the credits returns to the plan just inside the opening, not in it.
+      const credits = () => {
+        position = plan.exit.front;
+        router.push("/exhibition/exit");
+      };
+      if (reducedMotion.matches) return credits();
+      closeIris(credits);
+    }
+
+    /** Pressing the opening sets the visitor down in front of it, then walks them out. */
+    function walkOut() {
+      if (leaving || exiting) return;
+      exiting = true;
+      stop();
+      cardActionsRef.current!.close();
+      position = plan.exit.front;
+      angle = angleTo({ x: -1, y: 0 });
+      if (reducedMotion.matches) return leaveNow();
+      const { x: from } = plan.exit.front;
+      const { x: to } = plan.exit.at;
+      animate(from, to, {
+        duration: WALK_OUT_SECONDS,
+        ease: "linear",
+        onUpdate: (x) => (position = { x, y: plan.exit.at.y }),
+        onComplete: leaveNow,
+      });
+    }
+    exitRef.current = walkOut;
 
     cardActionsRef.current = {
       open(id, walking = false) {
-        if (leaving) return;
+        if (leaving || exiting) return;
         // Walking next to an Exhibit does not stop the walk, and does not take focus.
         if (!walking) {
           stop();
@@ -257,13 +333,14 @@ export function FloorPlan({
     /** Opens the page of the Work or the card of the Exhibit nearby. */
     function openNearby() {
       if (openCard) return;
-      if (exitNear(plan, position)) return leaveRef.current!();
       if (placeNear(plan, position)) approachRef.current!();
     }
 
     // A click, not a pointerup: otherwise the prompt can appear under the finger in time to receive the click.
     function onClick(event: MouseEvent) {
-      if (!camera || leaving) return;
+      if (!camera || leaving || exiting) return;
+      if ((event.target as Element).closest("[data-exit]"))
+        return exitRef.current!();
       const pressed = (event.target as Element).closest<SVGElement>(
         "[data-place]"
       );
@@ -295,6 +372,8 @@ export function FloorPlan({
     function onKeyDown(event: KeyboardEvent) {
       // Keys belong to the first screen until the plan has scrolled in, so the page can still scroll.
       if (!scrolledIn()) return;
+      // Once the visitor is leaving, keys no longer walk or open anything.
+      if (leaving || exiting) return;
       const target = event.target as Element;
       const focusedCard = target.closest("dialog");
       // macOS sends no keyup while Command is held, so a shortcut also ends the walk.
@@ -357,7 +436,7 @@ export function FloorPlan({
     const resume = (event: PageTransitionEvent) => {
       if (!event.persisted) return;
       approach?.stop();
-      leaving = false;
+      leaving = exiting = false;
       stop();
     };
     const remember = () => rememberPosition(position);
@@ -446,7 +525,6 @@ export function FloorPlan({
               onOpen={() => approachRef.current?.()}
             />
           )}
-          {atExit && <ExitPrompt onOpen={() => leaveRef.current?.()} />}
         </div>
       </div>
       <ExhibitList
@@ -466,6 +544,27 @@ export function FloorPlan({
         ))
       )}
       <TitleBlock room={room.name} helpId={helpId} />
+      {/* The iris: a black ground with a circle cut out, which closes on the visitor over the whole screen before the credits. */}
+      <svg
+        ref={irisRef}
+        aria-hidden
+        data-iris
+        style={{ display: "none" }}
+        className="pointer-events-none fixed inset-0 z-50 size-full"
+      >
+        <defs>
+          <mask id={irisMask}>
+            <rect width="100%" height="100%" fill="white" />
+            <circle ref={irisCircleRef} fill="black" />
+          </mask>
+        </defs>
+        <rect
+          width="100%"
+          height="100%"
+          className="fill-credits"
+          mask={`url(#${irisMask})`}
+        />
+      </svg>
     </div>
   );
 }

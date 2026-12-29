@@ -18,7 +18,7 @@ const NEARBY = 110;
 const EXHIBIT_NEAR = 40;
 
 /** Plan units per second. */
-const WALKING_SPEED = 300;
+export const WALKING_SPEED = 300;
 
 // Physical key codes, so the letters also work with a Korean keyboard layout.
 const directions: Partial<Record<string, Point>> = {
@@ -82,11 +82,9 @@ export function canStand(plan: FloorPlan, at: Point) {
     at.x > 0 && at.y > 0 && at.x < plan.width && at.y < plan.height;
   return (
     inside &&
-    [
-      ...plan.walls,
-      plan.exit.drawing,
-      ...places(plan).map((p) => p.drawing),
-    ].every((solid) => distanceTo(solid, at) >= VISITOR_RADIUS)
+    [...plan.walls, ...places(plan).map((p) => p.drawing)].every(
+      (solid) => distanceTo(solid, at) >= VISITOR_RADIUS
+    )
   );
 }
 
@@ -142,10 +140,10 @@ export const exhibitNear = (plan: FloorPlan, at: Point) =>
     )
     .sort((a, b) => distanceTo(a.drawing, at) - distanceTo(b.drawing, at))[0];
 
-/** Whether the visitor is close enough to the exit, in its room, to leave. */
-export const exitNear = (plan: FloorPlan, at: Point) =>
-  distanceTo(plan.exit.drawing, at) < NEARBY &&
-  roomAt(plan, plan.exit.drawing) === roomAt(plan, at);
+/** Whether the visitor has walked into the opening on the outer wall. Standing next to it is not enough. */
+export const throughExit = (plan: FloorPlan, at: Point) =>
+  at.x < VISITOR_RADIUS &&
+  Math.abs(at.y - plan.exit.at.y) <= plan.exit.width / 2;
 
 function distanceTo(rect: Rect, { x, y }: Point) {
   return Math.hypot(

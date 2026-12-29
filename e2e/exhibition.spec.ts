@@ -913,15 +913,18 @@ test.describe("the whole route", () => {
 
 test.describe("leaving the exhibition", () => {
   const farewell = "더 좋은 작품으로 찾아뵙겠습니다. 감사합니다.";
-  const nothingSeen = "아직 본 작품이 없습니다.";
-  const exitDrawing = (page: Page) => page.getByRole("img", { name: "출구" });
-  const exitPrompt = (page: Page) => page.getByRole("link", { name: "나가기" });
-  const seenWorks = (page: Page) => page.getByRole("list", { name: "본 작품" });
+  const farewellHeading = (page: Page) =>
+    page.getByRole("heading", { level: 1, name: farewell });
+  const exitMark = (page: Page) => page.getByRole("img", { name: "출구" });
+  const seenWorks = (page: Page) =>
+    page.getByRole("list", { name: "관람한 작품" });
+  const worksOnShow = (page: Page) =>
+    page.getByRole("list", { name: "전시된 작품" });
   const startAgain = (page: Page) =>
     page.getByRole("link", { name: "처음부터 다시 보기" });
 
   /**
-   * From the first Main Work to the exit: teleports to its front, walks east and south through its
+   * From the first Main Work to the room at the end of the route: teleports to its front, walks east and south through its
    * side door, teleports beside the Sub Works, then walks west through the doorway. Walking depends on
    * the frame rate, so a failed attempt starts again from the front of the first Work.
    */
@@ -943,7 +946,19 @@ test.describe("leaving the exhibition", () => {
       await expect(prompt(page, "DUSK")).toBeVisible({ timeout: 500 });
       await walkFor(page, 400, "s");
 
-      await holdUntil(page, "a", exitPrompt(page));
+      await holdUntil(page, "a", currentRoom(page), "나가는 길");
+    }).toPass({ timeout: 40_000 });
+  }
+
+  /** Walks west into the opening from the room at the end of the route, until the credits open. */
+  async function walkThroughExit(page: Page) {
+    await expect(async () => {
+      await page.keyboard.down("a");
+      try {
+        await expect(page).toHaveURL("/exhibition/exit", { timeout: 4_000 });
+      } finally {
+        await page.keyboard.up("a");
+      }
     }).toPass({ timeout: 40_000 });
   }
 
@@ -974,21 +989,87 @@ test.describe("leaving the exhibition", () => {
     await expect(page).toHaveURL("/exhibition");
   }
 
-  test("the exit is marked on the floor plan", async ({ page }) => {
+  test("the exit is an opening in the outer wall, marked on the floor plan", async ({
+    page,
+  }) => {
     await page.goto("/exhibition");
     await walkToExit(page);
 
-    await expect(exitDrawing(page)).toBeVisible();
+    await expect(exitMark(page)).toBeVisible();
   });
 
-  test("leaving before any Work was seen says goodbye", async ({ page }) => {
+  test("walking through the opening leaves for the credits", async ({
+    page,
+  }) => {
     await page.goto("/exhibition");
     await walkToExit(page);
-    await page.keyboard.press("Enter");
+    await walkThroughExit(page);
 
     await expect(page).toHaveURL("/exhibition/exit");
-    await expect(page.getByText(farewell)).toBeVisible();
-    await expect(page.getByText(nothingSeen)).toBeVisible();
+    await expect(farewellHeading(page)).toBeAttached();
+  });
+
+  test("Back from the credits returns inside, clear of the opening", async ({
+    page,
+  }) => {
+    await page.goto("/exhibition");
+    await walkToExit(page);
+    await walkThroughExit(page);
+
+    await page.goBack();
+
+    await expect(page).toHaveURL("/exhibition");
+    await expect(currentRoom(page)).toHaveText("나가는 길");
+    await page.waitForTimeout(1_000);
+    await expect(page).toHaveURL("/exhibition");
+  });
+
+  test("the iris closes over the whole screen, the list and the title block too", async ({
+    page,
+  }) => {
+    await page.goto("/exhibition");
+    await walkToExit(page);
+    const mark = (await exitMark(page).boundingBox())!;
+    await page.mouse.click(mark.x + mark.width / 2, mark.y + mark.height / 2);
+
+    // A point over the direct list and one over the title block are both covered by the iris.
+    const covered = (x: number, y: number) =>
+      page.evaluate(
+        ([x, y]) =>
+          document.elementFromPoint(x, y)?.closest("[data-iris]") !== null,
+        [x, y]
+      );
+    await expect.poll(() => covered(1340, 200), { timeout: 3_000 }).toBe(true);
+    await expect.poll(() => covered(700, 880), { timeout: 3_000 }).toBe(true);
+    await expect(page).toHaveURL("/exhibition/exit", { timeout: 10_000 });
+  });
+
+  test("standing in the room does not leave", async ({ page }) => {
+    await page.goto("/exhibition");
+    await walkToExit(page);
+    await page.waitForTimeout(1_000);
+
+    await expect(page).toHaveURL("/exhibition");
+  });
+
+  test("pressing the opening walks the visitor out", async ({ page }) => {
+    await page.goto("/exhibition");
+    await walkToExit(page);
+    const mark = (await exitMark(page).boundingBox())!;
+    await page.mouse.click(mark.x + mark.width / 2, mark.y + mark.height / 2);
+
+    await expect(page).toHaveURL("/exhibition/exit");
+  });
+
+  test("leaving before any Work was seen lists no Works seen", async ({
+    page,
+  }) => {
+    await page.goto("/exhibition");
+    await walkToExit(page);
+    await walkThroughExit(page);
+
+    await expect(seenWorks(page)).toHaveCount(0);
+    await expect(worksOnShow(page)).toBeAttached();
   });
 
   test("leaving after one Work lists that Work and links out", async ({
@@ -997,14 +1078,12 @@ test.describe("leaving the exhibition", () => {
     await page.goto("/exhibition");
     await visitFirstWorkFromList(page);
     await walkToExit(page);
-    await page.keyboard.press("Enter");
+    await walkThroughExit(page);
 
-    await expect(page).toHaveURL("/exhibition/exit");
-    await expect(page.getByText(farewell)).toBeVisible();
     await expect(seenWorks(page).getByRole("listitem")).toHaveCount(1);
     await expect(
       seenWorks(page).getByRole("link", { name: "스톡스푼" })
-    ).toBeVisible();
+    ).toBeAttached();
     await expect(page.getByRole("link", { name: "GitHub" })).toHaveAttribute(
       "href",
       "https://github.com/seheon99"
@@ -1018,6 +1097,86 @@ test.describe("leaving the exhibition", () => {
     ).toHaveAttribute("href", "mailto:seheonyu99@gmail.com");
   });
 
+  test("every Work on show is listed in the order of the exhibition", async ({
+    page,
+  }) => {
+    await page.goto("/exhibition/exit");
+
+    await expect(worksOnShow(page).getByRole("listitem")).toHaveText([
+      "스톡스푼",
+      "줍줍",
+      "언제나가",
+      "심장",
+      "Todok",
+      "DUSK",
+      "핑퐁",
+      "분리수거 박사님",
+      "기프트허브",
+      "핏",
+    ]);
+  });
+
+  test("the credits name the maker, the tools and the typefaces", async ({
+    page,
+  }) => {
+    await page.goto("/exhibition/exit");
+
+    await expect(
+      page.getByRole("heading", { name: "기획 · 디자인 · 개발" })
+    ).toBeAttached();
+    await expect(page.getByText("유세헌", { exact: true })).toBeAttached();
+    await expect(
+      page.getByText("Next.js, React, Tailwind CSS, p5.js, Motion")
+    ).toBeAttached();
+    await expect(
+      page.getByText(
+        "Space Grotesk, 나눔스퀘어 네오, 스포카 한 산스 네오, 마루 부리, Casquare Code"
+      )
+    ).toBeAttached();
+  });
+
+  test("the credits roll up and stop on the farewell", async ({ page }) => {
+    await page.goto("/exhibition/exit");
+
+    await expect(farewellHeading(page)).not.toBeInViewport();
+    await expect(farewellHeading(page)).toBeInViewport({ timeout: 30_000 });
+  });
+
+  test("a click goes to the farewell at once", async ({ page }) => {
+    await page.goto("/exhibition/exit");
+    await expect(farewellHeading(page)).not.toBeInViewport();
+
+    await page.mouse.click(720, 450);
+
+    await expect(farewellHeading(page)).toBeInViewport({ timeout: 1_000 });
+  });
+
+  test("Escape goes to the farewell at once", async ({ page }) => {
+    await page.goto("/exhibition/exit");
+    await expect(farewellHeading(page)).not.toBeInViewport();
+
+    await page.keyboard.press("Escape");
+
+    await expect(farewellHeading(page)).toBeInViewport({ timeout: 1_000 });
+  });
+
+  test("starting again returns to the entrance and clears the Works seen", async ({
+    page,
+  }) => {
+    await page.goto("/exhibition");
+    await visitFirstWorkFromList(page);
+    await walkToExit(page);
+    await walkThroughExit(page);
+    await page.keyboard.press("Escape");
+
+    await startAgain(page).click();
+
+    await expect(page).toHaveURL("/exhibition");
+    await expect(currentRoom(page)).toHaveText("입구");
+    await page.goto("/exhibition/exit");
+    await expect(seenWorks(page)).toHaveCount(0);
+  });
+
   test("a Work opened by a shared link is listed", async ({ page }) => {
     await page.goto("/works/simjang");
     // Leaving the Work page by its link proves the page is ready, so the Work is already recorded.
@@ -1027,35 +1186,58 @@ test.describe("leaving the exhibition", () => {
 
     await expect(
       seenWorks(page).getByRole("link", { name: "심장" })
-    ).toBeVisible();
+    ).toBeAttached();
   });
 
-  test("starting again returns to the entrance and clears the Works seen", async ({
+  test("with reduced motion the credits show all at once", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto("/exhibition/exit");
+
+    await expect(page.locator("main")).not.toHaveCSS("position", "fixed");
+    await expect(farewellHeading(page)).toBeVisible();
+    await expect(page.getByText("글꼴")).toBeVisible();
+  });
+
+  test("opened by its address, the credits do not show static before they roll", async ({
     page,
   }) => {
-    await page.goto("/exhibition");
-    await visitFirstWorkFromList(page);
-    await walkToExit(page);
-    await page.keyboard.press("Enter");
-    await expect(page).toHaveURL("/exhibition/exit");
-
-    await startAgain(page).click();
-
-    await expect(page).toHaveURL("/exhibition");
-    await expect(currentRoom(page)).toHaveText("입구");
+    // Scripts are held back, so the page is only what the server sent until they run.
+    await page.route(/\/_next\/static\/chunks\/.*\.js$/, (route) =>
+      route.abort()
+    );
     await page.goto("/exhibition/exit");
-    await expect(page.getByText(nothingSeen)).toBeVisible();
+
+    await expect(farewellHeading(page)).toBeHidden();
+    // Without its script the page shows its text after 1.5 s, unrolled, rather than staying blank.
+    await expect(farewellHeading(page)).toBeVisible({ timeout: 4_000 });
+  });
+
+  test.describe("without scripts", () => {
+    test.use({ javaScriptEnabled: false });
+
+    test("the credits and the links stay readable", async ({ page }) => {
+      await page.goto("/exhibition/exit");
+
+      await expect(
+        page.getByRole("heading", { name: "전시된 작품" })
+      ).toBeVisible();
+      await expect(farewellHeading(page)).toBeVisible();
+      await expect(page.getByRole("link", { name: "GitHub" })).toHaveAttribute(
+        "href",
+        "https://github.com/seheon99"
+      );
+    });
   });
 
   test.describe("on a phone", () => {
     test.use(phone);
 
-    test("a tap on the exit leads to the closing page", async ({ page }) => {
+    test("a tap on the opening leads out", async ({ page }) => {
       await page.goto("/exhibition");
       await expect(currentRoom(page)).toHaveText("입구");
 
-      // From the entrance the exit sits below the bottom sheet, so a tap on the floor of its room
-      // comes first. There the exit's drawing is in view.
+      // From the entrance the opening sits below the bottom sheet, so a tap on the floor of its room
+      // comes first. There the opening's mark is in view.
       await expect(async () => {
         await page.touchscreen.tap(150, 690);
         await expect(currentRoom(page)).toHaveText("나가는 길", {
@@ -1064,17 +1246,15 @@ test.describe("leaving the exhibition", () => {
       }).toPass({ timeout: 15_000 });
 
       await expect(async () => {
-        const drawing = (await exitDrawing(page).boundingBox())!;
+        const mark = (await exitMark(page).boundingBox())!;
         await page.touchscreen.tap(
-          drawing.x + drawing.width / 2,
-          drawing.y + drawing.height / 2
+          mark.x + mark.width / 2,
+          mark.y + mark.height / 2
         );
-        await expect(exitPrompt(page)).toBeVisible({ timeout: 500 });
+        await expect(page).toHaveURL("/exhibition/exit", { timeout: 1_000 });
       }).toPass({ timeout: 15_000 });
-      await exitPrompt(page).tap();
 
-      await expect(page).toHaveURL("/exhibition/exit");
-      await expect(page.getByText(farewell)).toBeVisible();
+      await expect(farewellHeading(page)).toBeAttached();
     });
   });
 });
@@ -1100,6 +1280,12 @@ test.describe("the direct list", () => {
     }
   }
 
+  test("leads to the credits through 출구", async ({ page }) => {
+    await page.goto("/exhibition");
+    await list(page).getByRole("link", { name: "출구", exact: true }).click();
+    await expect(page).toHaveURL("/exhibition/exit");
+  });
+
   test("opens every page by mouse", async ({ page }) => {
     await openEach(page, (link) => link.click());
   });
@@ -1113,9 +1299,10 @@ test.describe("the direct list", () => {
 
   test("lists every page in order", async ({ page }) => {
     await page.goto("/exhibition");
-    await expect(list(page).getByRole("link")).toHaveText(
-      pages.map(({ ko }) => ko)
-    );
+    await expect(list(page).getByRole("link")).toHaveText([
+      ...pages.map(({ ko }) => ko),
+      "출구",
+    ]);
   });
 
   test.describe("on a phone", () => {

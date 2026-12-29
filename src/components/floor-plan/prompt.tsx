@@ -29,23 +29,6 @@ export function PagePrompt({
   );
 }
 
-/** Invites the visitor to leave at the exit. It is a link, so it also opens in a new tab. */
-export function ExitPrompt({ onOpen }: { onOpen: () => void }) {
-  return (
-    <Link
-      href="/exhibition/exit"
-      onNavigate={(event) => {
-        event.preventDefault();
-        onOpen();
-      }}
-      className={promptClassName}
-    >
-      나가기
-      <KeyHint>Enter</KeyHint>
-    </Link>
-  );
-}
-
 function Invitation({ to }: { to: string }) {
   return (
     <>
