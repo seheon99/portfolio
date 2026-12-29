@@ -53,8 +53,15 @@ export interface FloorPlan extends Pick<Rect, "width" | "height"> {
   exhibitPlaces: readonly ExhibitPlace[];
   summaries: readonly RoomText[];
   keyFigures: readonly RoomText[];
-  /** The way out, in the room at the end of the route. */
-  exit: Place;
+  /** The opening in the outer wall that leads out. Walking through it ends the visit. */
+  exit: {
+    /** The middle of the opening, on the outer wall. */
+    at: Point;
+    /** The opening's width, along the wall. */
+    width: number;
+    /** Where a visitor is set down before walking out, when the opening is pressed. */
+    front: Point;
+  };
   /** The corners of the suggested way from the entrance to the way out. */
   route: readonly Point[];
 }
@@ -188,7 +195,8 @@ export const floorPlan: FloorPlan = {
     // Outer walls
     ...horizontalWall(0, -HALF_WALL, WIDTH + HALF_WALL),
     ...horizontalWall(HEIGHT, -HALF_WALL, WIDTH + HALF_WALL),
-    ...verticalWall(0, 0, HEIGHT),
+    // The west wall has the opening at the end of the route
+    ...verticalWall(0, 0, HEIGHT, { at: SOUTH_AISLE, width: DOOR }),
     ...verticalWall(WIDTH, 0, HEIGHT),
     // Between the rows: two side doors to skip ahead, then the turn of the route
     ...horizontalWall(
@@ -258,13 +266,14 @@ export const floorPlan: FloorPlan = {
   summaries: [{ workId: "stockspoon", at: { x: 460, y: 474 } }],
   keyFigures: [{ workId: "stockspoon", at: { x: 460, y: 396 } }],
   exit: {
-    drawing: { x: 60, y: 930, width: 220, height: 90 },
-    front: { x: 170, y: 880 },
+    at: { x: 0, y: SOUTH_AISLE },
+    width: DOOR,
+    front: { x: 60, y: SOUTH_AISLE },
   },
   route: [
     { x: 80, y: NORTH_AISLE },
     { x: 1900, y: NORTH_AISLE },
     { x: 1900, y: SOUTH_AISLE },
-    { x: 80, y: SOUTH_AISLE },
+    { x: 0, y: SOUTH_AISLE },
   ],
 };

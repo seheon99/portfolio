@@ -54,6 +54,16 @@ export function DirectLinks({
       <Links topics={mainWorks} />
       <Links topics={subWorks} />
       <Links topics={[machineRoom]} />
+      <ul className="py-1">
+        <li>
+          <Link
+            href="/exhibition/exit"
+            className="flex min-h-11 items-center gap-3 px-4 text-sm font-bold transition-colors duration-100 focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-accent pointer-fine:min-h-9 pointer-fine:hover:bg-line pointer-fine:hover:text-sheet"
+          >
+            출구
+          </Link>
+        </li>
+      </ul>
     </nav>
   );
 }
