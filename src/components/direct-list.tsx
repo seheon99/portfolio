@@ -54,12 +54,9 @@ export function DirectLinks({
       <Links topics={mainWorks} />
       <Links topics={subWorks} />
       <Links topics={[machineRoom]} />
-      <ul className="py-1">
+      <ul className={listClassName}>
         <li>
-          <Link
-            href="/exhibition/exit"
-            className="flex min-h-11 items-center gap-3 px-4 text-sm font-bold transition-colors duration-100 focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-accent pointer-fine:min-h-9 pointer-fine:hover:bg-line pointer-fine:hover:text-sheet"
-          >
+          <Link href="/exhibition/exit" className={linkClassName}>
             출구
           </Link>
         </li>
@@ -68,15 +65,16 @@ export function DirectLinks({
   );
 }
 
+const listClassName = "border-b border-line py-1";
+const linkClassName =
+  "flex min-h-11 items-center gap-3 px-4 text-sm font-bold transition-colors duration-100 focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-accent pointer-fine:min-h-9 pointer-fine:hover:bg-line pointer-fine:hover:text-sheet";
+
 function Links({ topics }: { topics: readonly Topic[] }) {
   return (
-    <ul className="border-b border-line py-1">
+    <ul className={listClassName}>
       {topics.map(({ id, title, accent }) => (
         <li key={id}>
-          <Link
-            href={topicPath(id)}
-            className="flex min-h-11 items-center gap-3 px-4 text-sm font-bold transition-colors duration-100 focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-accent pointer-fine:min-h-9 pointer-fine:hover:bg-line pointer-fine:hover:text-sheet"
-          >
+          <Link href={topicPath(id)} className={linkClassName}>
             <span
               aria-hidden
               data-accent={accent}

@@ -12,7 +12,7 @@ const ROLL_SECONDS = 15;
 
 const tools = "Next.js, React, Tailwind CSS, p5.js, Motion";
 const typefaces =
-  "Space Grotesk, NanumSquare Neo, Spoqa Han Sans Neo, MaruBuri, Casquare Code";
+  "Space Grotesk, 나눔스퀘어 네오, 스포카 한 산스 네오, 마루 부리, Casquare Code";
 
 /**
  * The ending credits, which open on black after the iris has closed. They roll up the screen and stop on the farewell.
@@ -41,6 +41,7 @@ export function ExitPage() {
     const column = columnRef.current!;
     const credits = creditsRef.current!;
     column.style.transform = `translateY(${innerHeight}px)`;
+    column.style.visibility = "visible";
     const roll = animate(innerHeight, -credits.offsetHeight, {
       duration: ROLL_SECONDS,
       ease: "linear",
@@ -87,70 +88,65 @@ export function ExitPage() {
     <main
       className={
         rolling
-          ? "fixed inset-0 overflow-hidden bg-credits text-on-credits"
-          : "min-h-dvh bg-credits text-on-credits"
+          ? "bg-credits text-on-credits fixed inset-0 overflow-hidden"
+          : "bg-credits text-on-credits min-h-dvh"
       }
     >
-      <div ref={columnRef}>
-        <div
-          ref={creditsRef}
-          className="mx-auto max-w-180 px-6 pt-16 pb-24 break-keep"
-        >
-          <p className="border-b border-on-credits pb-2 text-sm font-bold">
-            나가는 길
-          </p>
+      <div ref={columnRef} className="credits-column">
+        <div ref={creditsRef} className="px-6 pt-16 pb-24 break-keep">
+          <div className="mx-auto w-full max-w-180">
+            <p className="text-sm font-bold">나가는 길</p>
 
-          {seen && seen.length > 0 && (
-            <Section title="관람한 작품">
+            {seen && seen.length > 0 && (
+              <Section title="관람한 작품">
+                <ul
+                  aria-label="관람한 작품"
+                  className="border-on-credits mt-4 border-t"
+                >
+                  {seen.map((work) => (
+                    <li key={work.id} className="border-on-credits border-b">
+                      <Link
+                        href={topicPath(work.id)}
+                        className="focus-visible:outline-accent flex min-h-12 items-center py-2 text-lg font-bold focus-visible:outline-3 focus-visible:-outline-offset-3 pointer-fine:hover:underline"
+                      >
+                        {work.title.ko}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </Section>
+            )}
+
+            <Section title="전시된 작품">
               <ul
-                aria-label="관람한 작품"
-                className="mt-4 border-t border-on-credits"
+                aria-label="전시된 작품"
+                className="border-on-credits mt-4 border-t"
               >
-                {seen.map((work) => (
-                  <li key={work.id} className="border-b border-on-credits">
-                    <Link
-                      href={topicPath(work.id)}
-                      className="flex min-h-12 items-center py-2 text-lg font-bold focus-visible:outline-3 focus-visible:-outline-offset-3 focus-visible:outline-accent pointer-fine:hover:underline"
-                    >
-                      {work.title.ko}
-                    </Link>
+                {works.map(({ id, title }) => (
+                  <li
+                    key={id}
+                    className="border-on-credits border-b py-2 text-lg font-bold"
+                  >
+                    {title.ko}
                   </li>
                 ))}
               </ul>
             </Section>
-          )}
 
-          <Section title="전시된 작품">
-            <ul
-              aria-label="전시된 작품"
-              className="mt-4 border-t border-on-credits"
-            >
-              {works.map(({ id, title }) => (
-                <li
-                  key={id}
-                  className="border-b border-on-credits py-2 text-lg font-bold"
-                >
-                  {title.ko}
-                </li>
-              ))}
-            </ul>
-          </Section>
+            <Section title="기획 · 디자인 · 개발">
+              <p className="mt-4 text-lg font-bold">유세헌</p>
+            </Section>
 
-          <Section title="기획 · 디자인 · 개발">
-            <p className="mt-4 text-lg font-bold">유세헌</p>
-          </Section>
+            <Section title="만든 도구">
+              <p lang="en" className="mt-4 text-lg font-bold">
+                {tools}
+              </p>
+            </Section>
 
-          <Section title="만든 도구">
-            <p lang="en" className="mt-4 text-lg font-bold">
-              {tools}
-            </p>
-          </Section>
-
-          <Section title="글꼴">
-            <p lang="en" className="mt-4 text-lg font-bold">
-              {typefaces}
-            </p>
-          </Section>
+            <Section title="글꼴">
+              <p className="mt-4 text-lg font-bold">{typefaces}</p>
+            </Section>
+          </div>
         </div>
 
         <section
@@ -162,13 +158,13 @@ export function ExitPage() {
               더 좋은 작품으로 찾아뵙겠습니다. 감사합니다.
             </h1>
 
-            <section className="mt-14 border-t border-on-credits pt-4">
+            <section className="border-on-credits mt-14 border-t pt-4">
               <h2 className="font-display text-2xl font-extrabold">연락처</h2>
               <ul className="mt-4 space-y-2 font-bold">
                 <li>
                   <a
                     href="https://github.com/seheon99"
-                    className="inline-flex min-h-11 items-center underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    className="focus-visible:outline-accent inline-flex min-h-11 items-center underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-offset-2"
                   >
                     GitHub
                   </a>
@@ -176,7 +172,7 @@ export function ExitPage() {
                 <li>
                   <a
                     href="https://blog.seheon.kr"
-                    className="inline-flex min-h-11 items-center underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    className="focus-visible:outline-accent inline-flex min-h-11 items-center underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-offset-2"
                   >
                     블로그
                   </a>
@@ -184,7 +180,7 @@ export function ExitPage() {
                 <li>
                   <a
                     href="mailto:seheonyu99@gmail.com"
-                    className="inline-flex min-h-11 items-center underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                    className="focus-visible:outline-accent inline-flex min-h-11 items-center underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-offset-2"
                   >
                     seheonyu99@gmail.com
                   </a>
@@ -205,7 +201,7 @@ export function ExitPage() {
                 )
                   forgetVisit();
               }}
-              className="mt-14 inline-flex min-h-12 items-center border-2 border-on-credits bg-accent px-6 text-sm font-extrabold text-on-accent focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-on-credits"
+              className="border-on-credits bg-accent text-on-accent mt-14 inline-flex min-h-12 items-center border-2 px-6 text-sm font-extrabold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-current"
             >
               처음부터 다시 보기
             </Link>
@@ -224,7 +220,7 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section className="mt-14 border-t border-on-credits pt-4">
+    <section className="border-on-credits mt-14 border-t pt-4">
       <h2 className="font-display text-2xl font-extrabold">{title}</h2>
       {children}
     </section>

@@ -224,14 +224,19 @@ export function FloorPlan({
         view,
         position
       );
-      // Far enough to cover every corner, so the plan is still in full at the start.
+      // The iris is fixed to the whole screen, so the visitor's place on the plan is offset by the plan's place on it.
+      const { left, top } = planRef.current!.getBoundingClientRect();
+      const x = left + at.x;
+      const y = top + at.y;
+      const screen = { width: innerWidth, height: innerHeight };
+      // Far enough to cover every corner of the screen, so nothing is light when the circle starts.
       const radius = Math.hypot(
-        Math.max(at.x, view.width - at.x),
-        Math.max(at.y, view.height - at.y)
+        Math.max(x, screen.width - x),
+        Math.max(y, screen.height - y)
       );
-      iris.setAttribute("viewBox", `0 0 ${view.width} ${view.height}`);
-      circle.setAttribute("cx", String(at.x));
-      circle.setAttribute("cy", String(at.y));
+      iris.setAttribute("viewBox", `0 0 ${screen.width} ${screen.height}`);
+      circle.setAttribute("cx", String(x));
+      circle.setAttribute("cy", String(y));
       circle.setAttribute("r", String(radius));
       iris.style.display = "block";
       animate(radius, 0, {
@@ -521,26 +526,6 @@ export function FloorPlan({
             />
           )}
         </div>
-        {/* The iris: a black ground with a circle cut out, which closes on the visitor before the credits. */}
-        <svg
-          ref={irisRef}
-          aria-hidden
-          style={{ display: "none" }}
-          className="pointer-events-none absolute inset-0 z-10 size-full"
-        >
-          <defs>
-            <mask id={irisMask}>
-              <rect width="100%" height="100%" fill="white" />
-              <circle ref={irisCircleRef} fill="black" />
-            </mask>
-          </defs>
-          <rect
-            width="100%"
-            height="100%"
-            className="fill-credits"
-            mask={`url(#${irisMask})`}
-          />
-        </svg>
       </div>
       <ExhibitList
         topics={topics}
@@ -559,6 +544,27 @@ export function FloorPlan({
         ))
       )}
       <TitleBlock room={room.name} helpId={helpId} />
+      {/* The iris: a black ground with a circle cut out, which closes on the visitor over the whole screen before the credits. */}
+      <svg
+        ref={irisRef}
+        aria-hidden
+        data-iris
+        style={{ display: "none" }}
+        className="pointer-events-none fixed inset-0 z-50 size-full"
+      >
+        <defs>
+          <mask id={irisMask}>
+            <rect width="100%" height="100%" fill="white" />
+            <circle ref={irisCircleRef} fill="black" />
+          </mask>
+        </defs>
+        <rect
+          width="100%"
+          height="100%"
+          className="fill-credits"
+          mask={`url(#${irisMask})`}
+        />
+      </svg>
     </div>
   );
 }

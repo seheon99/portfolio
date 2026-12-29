@@ -1024,6 +1024,26 @@ test.describe("leaving the exhibition", () => {
     await expect(page).toHaveURL("/exhibition");
   });
 
+  test("the iris closes over the whole screen, the list and the title block too", async ({
+    page,
+  }) => {
+    await page.goto("/exhibition");
+    await walkToExit(page);
+    const mark = (await exitMark(page).boundingBox())!;
+    await page.mouse.click(mark.x + mark.width / 2, mark.y + mark.height / 2);
+
+    // A point over the direct list and one over the title block are both covered by the iris.
+    const covered = (x: number, y: number) =>
+      page.evaluate(
+        ([x, y]) =>
+          document.elementFromPoint(x, y)?.closest("[data-iris]") !== null,
+        [x, y]
+      );
+    await expect.poll(() => covered(1340, 200), { timeout: 3_000 }).toBe(true);
+    await expect.poll(() => covered(700, 880), { timeout: 3_000 }).toBe(true);
+    await expect(page).toHaveURL("/exhibition/exit", { timeout: 10_000 });
+  });
+
   test("standing in the room does not leave", async ({ page }) => {
     await page.goto("/exhibition");
     await walkToExit(page);
@@ -1110,7 +1130,7 @@ test.describe("leaving the exhibition", () => {
     ).toBeAttached();
     await expect(
       page.getByText(
-        "Space Grotesk, NanumSquare Neo, Spoqa Han Sans Neo, MaruBuri, Casquare Code"
+        "Space Grotesk, 나눔스퀘어 네오, 스포카 한 산스 네오, 마루 부리, Casquare Code"
       )
     ).toBeAttached();
   });
@@ -1176,6 +1196,37 @@ test.describe("leaving the exhibition", () => {
     await expect(page.locator("main")).not.toHaveCSS("position", "fixed");
     await expect(farewellHeading(page)).toBeVisible();
     await expect(page.getByText("글꼴")).toBeVisible();
+  });
+
+  test("opened by its address, the credits do not show static before they roll", async ({
+    page,
+  }) => {
+    // Scripts are held back, so the page is only what the server sent until they run.
+    await page.route(/\/_next\/static\/chunks\/.*\.js$/, (route) =>
+      route.abort()
+    );
+    await page.goto("/exhibition/exit");
+
+    await expect(farewellHeading(page)).toBeHidden();
+    // Without its script the page shows its text after 1.5 s, unrolled, rather than staying blank.
+    await expect(farewellHeading(page)).toBeVisible({ timeout: 4_000 });
+  });
+
+  test.describe("without scripts", () => {
+    test.use({ javaScriptEnabled: false });
+
+    test("the credits and the links stay readable", async ({ page }) => {
+      await page.goto("/exhibition/exit");
+
+      await expect(
+        page.getByRole("heading", { name: "전시된 작품" })
+      ).toBeVisible();
+      await expect(farewellHeading(page)).toBeVisible();
+      await expect(page.getByRole("link", { name: "GitHub" })).toHaveAttribute(
+        "href",
+        "https://github.com/seheon99"
+      );
+    });
   });
 
   test.describe("on a phone", () => {

@@ -105,6 +105,22 @@
 
 @import "tailwindcss";
 
+/*
+ * The ending credits stay hidden until their roll starts, so a visitor never sees them static first.
+ * Without a script, or with reduced motion, they show at once; if the script never runs, they show after 1.5 s.
+ */
+@media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
+  .credits-column {
+    visibility: hidden;
+    animation: credits-show 0s 1.5s forwards;
+  }
+}
+@keyframes credits-show {
+  to {
+    visibility: visible;
+  }
+}
+
 /* On the home page, the first screen and the floor plan are full-height sections that snap into place. */
 html:has(#first-screen) {
   scroll-snap-type: y mandatory;
