@@ -25,3 +25,9 @@ A detail shown in a room, such as the team, role, technology, a screen or a figu
 
 **Drawing Scale**:
 A level of detail on a Main Work's page: site plan (1:1000), architecture (1:200), module detail (1:50) or implementation detail (1:5).
+
+**Exit**:
+The opening in the outer wall at the end of the route. Walking through it ends the visit.
+
+**Ending Credits**:
+The ending screen after the Exit. It lists the Works seen, the Works on show and who made the site, then stops on the farewell.
