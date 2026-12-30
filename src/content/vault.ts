@@ -3,7 +3,6 @@ import path from "node:path";
 
 import { parse } from "yaml";
 
-
 import type {
   Accent,
   Block,
