@@ -197,7 +197,8 @@ export function FloorPlan({
       if (!place || !("workId" in place) || !camera || leaving || exiting)
         return;
       leaving = true;
-      const open = () => router.push(topicPath(place.workId));
+      const open = () =>
+        router.push(topicPath(topics.find(({ id }) => id === place.workId)!));
       if (reducedMotion.matches) return open();
       setNearby(undefined);
       const from = camera;
@@ -543,7 +544,7 @@ export function FloorPlan({
           />
         ))
       )}
-      <TitleBlock room={room.name} helpId={helpId} />
+      <TitleBlock name={plan.name} room={room.name} helpId={helpId} />
       {/* The iris: a black ground with a circle cut out, which closes on the visitor over the whole screen before the credits. */}
       <svg
         ref={irisRef}

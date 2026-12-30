@@ -1,21 +1,19 @@
 import Link from "next/link";
 
-import {
-  machineRoom,
-  mainWorks,
-  subWorks,
-  topicPath,
-  type Topic,
-} from "@/entities/work";
+import type { Content } from "@/content/vault";
+import { topicPath, type Topic } from "@/entities/work";
 import { twcn } from "@/utilities";
 
 const LIST_ID = "direct-list";
+
+/** The Works and the Machine Room, in the order of the vault. */
+export type Catalogue = Pick<Content, "mainWorks" | "subWorks" | "machineRoom">;
 
 /**
  * The direct list next to the floor plan. A wide screen always shows it; a phone opens it with a button.
  * The browser does all of this without scripts, so the list also works when the floor plan does not.
  */
-export function DirectList() {
+export function DirectList({ works }: { works: Catalogue }) {
   return (
     <>
       <button
@@ -26,6 +24,7 @@ export function DirectList() {
         작품 목록
       </button>
       <DirectLinks
+        works={works}
         id={LIST_ID}
         popover="auto"
         className={twcn(
@@ -41,9 +40,10 @@ export function DirectList() {
 
 /** Links to every Work and the Machine Room. */
 export function DirectLinks({
+  works,
   className,
   ...props
-}: Omit<React.ComponentProps<"nav">, "children">) {
+}: Omit<React.ComponentProps<"nav">, "children"> & { works: Catalogue }) {
   return (
     <nav
       aria-label="작품 목록"
@@ -51,9 +51,9 @@ export function DirectLinks({
       {...props}
     >
       <h2 className="px-4 pt-3 pb-1 text-xs/5 text-content-soft">작품 목록</h2>
-      <Links topics={mainWorks} />
-      <Links topics={subWorks} />
-      <Links topics={[machineRoom]} />
+      <Links topics={works.mainWorks} />
+      <Links topics={works.subWorks} />
+      <Links topics={[works.machineRoom]} />
       <ul className={listClassName}>
         <li>
           <Link href="/exhibition/exit" className={linkClassName}>
@@ -72,18 +72,18 @@ const linkClassName =
 function Links({ topics }: { topics: readonly Topic[] }) {
   return (
     <ul className={listClassName}>
-      {topics.map(({ id, title, accent }) => (
-        <li key={id}>
-          <Link href={topicPath(id)} className={linkClassName}>
+      {topics.map((topic) => (
+        <li key={topic.id}>
+          <Link href={topicPath(topic)} className={linkClassName}>
             <span
               aria-hidden
-              data-accent={accent}
+              data-accent={topic.accent}
               className={twcn(
                 "size-3 border border-line",
-                accent && "bg-accent"
+                topic.accent && "bg-accent"
               )}
             />
-            {title.ko}
+            {topic.title.ko}
           </Link>
         </li>
       ))}

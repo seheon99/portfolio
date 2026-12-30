@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 
 import { TopicPage, topicMetadata } from "@/components/topic-page";
-import { works } from "@/entities/work";
+import { getContent, worksOf } from "@/content/vault";
+import { floorPlanOf } from "@/entities/floor-plan";
 
 interface Props {
   params: Promise<{ work: string }>;
@@ -9,16 +10,19 @@ interface Props {
 
 export const dynamicParams = false;
 
-export const generateStaticParams = () => works.map(({ id }) => ({ work: id }));
+export const generateStaticParams = () =>
+  worksOf(getContent()).map(({ id }) => ({ work: id }));
 
 async function findWork({ params }: Props) {
   const { work: id } = await params;
-  return works.find((work) => work.id === id) ?? notFound();
+  return worksOf(getContent()).find((work) => work.id === id) ?? notFound();
 }
 
 export const generateMetadata = async (props: Props) =>
-  topicMetadata(await findWork(props));
+  topicMetadata(await findWork(props), getContent().site.title);
 
 export default async function WorkPage(props: Props) {
-  return <TopicPage topic={await findWork(props)} />;
+  return (
+    <TopicPage topic={await findWork(props)} plan={floorPlanOf(getContent())} />
+  );
 }

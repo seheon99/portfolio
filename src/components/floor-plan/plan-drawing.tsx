@@ -3,7 +3,7 @@ import { memo } from "react";
 import { METRE, type FloorPlan, type Point } from "@/entities/floor-plan";
 import type { Exhibit, Topic } from "@/entities/work";
 
-import { drawings } from "../drawings";
+import { DrawingView } from "../drawing";
 import { SampleDrawing } from "../sample-drawing";
 
 /** Space around the building for grid bubbles and dimensions. */
@@ -181,10 +181,11 @@ export const PlanDrawing = memo(function PlanDrawing({
             )}
             <svg {...drawing}>
               {topic.mainDrawing ? (
-                (() => {
-                  const Drawing = drawings[topic.mainDrawing];
-                  return <Drawing label={`${topic.title.ko} 도면`} fill />;
-                })()
+                <DrawingView
+                  drawing={topic.mainDrawing}
+                  label={`${topic.title.ko} 도면`}
+                  fill
+                />
               ) : (
                 <SampleDrawing title={topic.title.ko} />
               )}

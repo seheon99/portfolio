@@ -1,10 +1,6 @@
-import {
-  machineRoom,
-  mainWorks,
-  subWorks,
-  type Exhibit,
-  type Topic,
-} from "./work";
+import type { Content } from "@/content/vault";
+
+import type { Exhibit, Topic } from "./work";
 
 export interface Point {
   x: number;
@@ -45,6 +41,8 @@ export interface RoomText {
 }
 
 export interface FloorPlan extends Pick<Rect, "width" | "height"> {
+  /** The name of the drawing in its title block. */
+  name: string;
   entrance: Point;
   /** Rooms do not overlap, and neighbours meet in the middle of their wall. */
   rooms: readonly Room[];
@@ -165,115 +163,145 @@ const subWorkPlaces: readonly Place[] = [
   })),
 ];
 
-export const floorPlan: FloorPlan = {
-  width: WIDTH,
-  height: HEIGHT,
-  entrance: { x: 80, y: NORTH_AISLE },
-  rooms: [
-    { name: "입구", x: 0, y: 0, width: 400, height: MIDDLE },
-    ...mainWorks.map(({ title }, i) => {
-      const { x, y, width, height } = mainGalleries[i];
-      return { name: `${title.ko} 전시실`, x, y, width, height };
-    }),
-    {
-      name: "그 외 작품 전시실",
-      ...{ x: 400, y: MIDDLE, width: 600, height: HEIGHT - MIDDLE },
-    },
-    {
-      name: machineRoom.title.ko,
-      ...{ x: 0, y: MIDDLE, width: 400, height: MACHINE_ROOM_SOUTH - MIDDLE },
-    },
-    {
-      name: "나가는 길",
-      x: 0,
-      y: MACHINE_ROOM_SOUTH,
-      width: 400,
-      height: HEIGHT - MACHINE_ROOM_SOUTH,
-    },
-  ],
-  walls: [
-    // Outer walls
-    ...horizontalWall(0, -HALF_WALL, WIDTH + HALF_WALL),
-    ...horizontalWall(HEIGHT, -HALF_WALL, WIDTH + HALF_WALL),
-    // The west wall has the opening at the end of the route
-    ...verticalWall(0, 0, HEIGHT, { at: SOUTH_AISLE, width: DOOR }),
-    ...verticalWall(WIDTH, 0, HEIGHT),
-    // Between the rows: two side doors to skip ahead, then the turn of the route
-    ...horizontalWall(
-      MIDDLE,
-      0,
-      WIDTH,
-      { at: 900, width: SIDE_DOOR },
-      { at: 1500, width: SIDE_DOOR },
-      { at: 1900, width: DOOR }
-    ),
-    ...[400, 1000, 1600].flatMap((x) =>
-      verticalWall(x, 0, MIDDLE, { at: NORTH_AISLE, width: DOOR })
-    ),
-    ...[1000, 1600].flatMap((x) =>
-      verticalWall(x, MIDDLE, HEIGHT, { at: SOUTH_AISLE, width: DOOR })
-    ),
-    ...verticalWall(
-      400,
-      MIDDLE,
-      HEIGHT,
-      { at: 720, width: SMALL_DOOR },
-      { at: SOUTH_AISLE, width: DOOR }
-    ),
-    ...horizontalWall(MACHINE_ROOM_SOUTH, 0, 400),
-  ],
-  workPlaces: [
-    ...mainWorks.map(({ id }, i) => {
-      const { drawing, front } = mainGalleries[i];
-      return { workId: id, drawing, front };
-    }),
-    ...subWorks.map(({ id }, i) => ({ workId: id, ...subWorkPlaces[i] })),
-    {
-      workId: machineRoom.id,
-      drawing: { x: 110, y: 570, width: 140, height: 77 },
-      front: { x: 180, y: 700 },
-    },
-  ],
-  exhibitPlaces: [
-    // The corridor from the west door to the east door, at the height of the route, stays clear of Exhibits.
-    {
-      exhibitId: "stockspoon-team",
-      drawing: { x: 866, y: 40, width: 124, height: 50 },
-      front: { x: 846, y: 65 },
-    },
-    {
-      exhibitId: "stockspoon-storage",
-      drawing: { x: 866, y: 110, width: 124, height: 50 },
-      front: { x: 846, y: 135 },
-    },
-    {
-      exhibitId: "stockspoon-subscription",
-      drawing: { x: 866, y: 180, width: 124, height: 50 },
-      front: { x: 846, y: 205 },
-    },
-    {
-      exhibitId: "stockspoon-llm-code",
-      drawing: { x: 420, y: 60, width: 124, height: 46 },
-      front: { x: 482, y: 30 },
-    },
-    {
-      exhibitId: "stockspoon-reconnect",
-      drawing: { x: 420, y: 150, width: 124, height: 46 },
-      front: { x: 482, y: 222 },
-    },
-  ],
-  // The key figure stands in the west of the room, below the route and out of the way of the prompt; the summary is under it.
-  summaries: [{ workId: "stockspoon", at: { x: 460, y: 474 } }],
-  keyFigures: [{ workId: "stockspoon", at: { x: 460, y: 396 } }],
-  exit: {
-    at: { x: 0, y: SOUTH_AISLE },
-    width: DOOR,
-    front: { x: 60, y: SOUTH_AISLE },
+/** The places of the Exhibits of the first Main Work, in the order of its file. */
+const exhibitSpots: readonly Place[] = [
+  // The corridor from the west door to the east door, at the height of the route, stays clear of Exhibits.
+  {
+    drawing: { x: 866, y: 40, width: 124, height: 50 },
+    front: { x: 846, y: 65 },
   },
-  route: [
-    { x: 80, y: NORTH_AISLE },
-    { x: 1900, y: NORTH_AISLE },
-    { x: 1900, y: SOUTH_AISLE },
-    { x: 0, y: SOUTH_AISLE },
-  ],
-};
+  {
+    drawing: { x: 866, y: 110, width: 124, height: 50 },
+    front: { x: 846, y: 135 },
+  },
+  {
+    drawing: { x: 866, y: 180, width: 124, height: 50 },
+    front: { x: 846, y: 205 },
+  },
+  {
+    drawing: { x: 420, y: 150, width: 124, height: 46 },
+    front: { x: 482, y: 222 },
+  },
+  {
+    drawing: { x: 420, y: 60, width: 124, height: 46 },
+    front: { x: 482, y: 30 },
+  },
+];
+
+/**
+ * The floor plan, from the content. The positions are hand-set for today's content: the plan has a place for
+ * five Main Works, five Sub Works and five Exhibits in the first Main Work's Gallery.
+ */
+export function floorPlanOf({
+  floorPlan: { name, rooms: names },
+  mainWorks,
+  subWorks,
+  machineRoom,
+}: Pick<
+  Content,
+  "floorPlan" | "mainWorks" | "subWorks" | "machineRoom"
+>): FloorPlan {
+  if (mainWorks.length > mainGalleries.length)
+    throw new Error(
+      `The floor plan has a place for ${mainGalleries.length} Main Works, but the vault lists ${mainWorks.length}.`
+    );
+  if (subWorks.length > subWorkPlaces.length)
+    throw new Error(
+      `The floor plan has a place for ${subWorkPlaces.length} Sub Works, but the vault lists ${subWorks.length}.`
+    );
+  const first = mainWorks[0];
+  if (first && first.exhibits.length > exhibitSpots.length)
+    throw new Error(
+      `The floor plan has a place for ${exhibitSpots.length} Exhibits, but the vault lists ${first.exhibits.length}.`
+    );
+
+  return {
+    name,
+    width: WIDTH,
+    height: HEIGHT,
+    entrance: { x: 80, y: NORTH_AISLE },
+    rooms: [
+      { name: names.entrance, x: 0, y: 0, width: 400, height: MIDDLE },
+      ...mainWorks.map((work, i) => {
+        const { x, y, width, height } = mainGalleries[i];
+        return { name: work.room, x, y, width, height };
+      }),
+      {
+        name: names.subWorks,
+        ...{ x: 400, y: MIDDLE, width: 600, height: HEIGHT - MIDDLE },
+      },
+      {
+        name: machineRoom.title.ko,
+        ...{ x: 0, y: MIDDLE, width: 400, height: MACHINE_ROOM_SOUTH - MIDDLE },
+      },
+      {
+        name: names.exit,
+        x: 0,
+        y: MACHINE_ROOM_SOUTH,
+        width: 400,
+        height: HEIGHT - MACHINE_ROOM_SOUTH,
+      },
+    ],
+    walls: [
+      // Outer walls
+      ...horizontalWall(0, -HALF_WALL, WIDTH + HALF_WALL),
+      ...horizontalWall(HEIGHT, -HALF_WALL, WIDTH + HALF_WALL),
+      // The west wall has the opening at the end of the route
+      ...verticalWall(0, 0, HEIGHT, { at: SOUTH_AISLE, width: DOOR }),
+      ...verticalWall(WIDTH, 0, HEIGHT),
+      // Between the rows: two side doors to skip ahead, then the turn of the route
+      ...horizontalWall(
+        MIDDLE,
+        0,
+        WIDTH,
+        { at: 900, width: SIDE_DOOR },
+        { at: 1500, width: SIDE_DOOR },
+        { at: 1900, width: DOOR }
+      ),
+      ...[400, 1000, 1600].flatMap((x) =>
+        verticalWall(x, 0, MIDDLE, { at: NORTH_AISLE, width: DOOR })
+      ),
+      ...[1000, 1600].flatMap((x) =>
+        verticalWall(x, MIDDLE, HEIGHT, { at: SOUTH_AISLE, width: DOOR })
+      ),
+      ...verticalWall(
+        400,
+        MIDDLE,
+        HEIGHT,
+        { at: 720, width: SMALL_DOOR },
+        { at: SOUTH_AISLE, width: DOOR }
+      ),
+      ...horizontalWall(MACHINE_ROOM_SOUTH, 0, 400),
+    ],
+    workPlaces: [
+      ...mainWorks.map(({ id }, i) => {
+        const { drawing, front } = mainGalleries[i];
+        return { workId: id, drawing, front };
+      }),
+      ...subWorks.map(({ id }, i) => ({ workId: id, ...subWorkPlaces[i] })),
+      {
+        workId: machineRoom.id,
+        drawing: { x: 110, y: 570, width: 140, height: 77 },
+        front: { x: 180, y: 700 },
+      },
+    ],
+    exhibitPlaces: (first?.exhibits ?? []).map((exhibit, i) => ({
+      exhibitId: exhibit.id,
+      ...exhibitSpots[i],
+    })),
+    // The key figure stands in the west of the room, below the route and out of the way of the prompt; the summary is under it.
+    summaries: first ? [{ workId: first.id, at: { x: 460, y: 474 } }] : [],
+    keyFigures: first ? [{ workId: first.id, at: { x: 460, y: 396 } }] : [],
+    exit: {
+      at: { x: 0, y: SOUTH_AISLE },
+      width: DOOR,
+      front: { x: 60, y: SOUTH_AISLE },
+    },
+    route: [
+      { x: 80, y: NORTH_AISLE },
+      { x: 1900, y: NORTH_AISLE },
+      { x: 1900, y: SOUTH_AISLE },
+      { x: 0, y: SOUTH_AISLE },
+    ],
+  };
+}
