@@ -5,20 +5,24 @@ import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { forgetVisit, seenWorks } from "@/components/floor-plan/visit";
-import { topicPath, works, type Work } from "@/entities/work";
+import type { Content } from "@/content/vault";
+import { topicPath, type Work } from "@/entities/work";
 
 /** The credits roll up the screen in about this many seconds, then the last screen stays. */
 const ROLL_SECONDS = 15;
-
-const tools = "Next.js, React, Tailwind CSS, p5.js, Motion";
-const typefaces =
-  "Space Grotesk, 나눔스퀘어 네오, 스포카 한 산스 네오, 마루 부리, Casquare Code";
 
 /**
  * The ending credits, which open on black after the iris has closed. They roll up the screen and stop on the farewell.
  * Reduced motion shows them all at once; a click, tap, scroll or Escape goes to the last screen.
  */
-export function ExitPage() {
+export function ExitPage({
+  exit,
+  works,
+}: {
+  exit: Content["exit"];
+  works: readonly Work[];
+}) {
+  const { labels } = exit;
   // Read after the page is shown, since the visit is only known in the browser.
   const [seen, setSeen] = useState<Work[]>();
   const [rolling, setRolling] = useState(false);
@@ -95,18 +99,18 @@ export function ExitPage() {
       <div ref={columnRef} className="credits-column">
         <div ref={creditsRef} className="px-6 pt-16 pb-24 break-keep">
           <div className="mx-auto w-full max-w-180">
-            <p className="text-sm font-bold">나가는 길</p>
+            <p className="text-sm font-bold">{exit.title}</p>
 
             {seen && seen.length > 0 && (
-              <Section title="관람한 작품">
+              <Section title={labels.seen}>
                 <ul
-                  aria-label="관람한 작품"
+                  aria-label={labels.seen}
                   className="border-on-credits mt-4 border-t"
                 >
                   {seen.map((work) => (
                     <li key={work.id} className="border-on-credits border-b">
                       <Link
-                        href={topicPath(work.id)}
+                        href={topicPath(work)}
                         className="focus-visible:outline-accent flex min-h-12 items-center py-2 text-lg font-bold focus-visible:outline-3 focus-visible:-outline-offset-3 pointer-fine:hover:underline"
                       >
                         {work.title.ko}
@@ -117,9 +121,9 @@ export function ExitPage() {
               </Section>
             )}
 
-            <Section title="전시된 작품">
+            <Section title={labels.shown}>
               <ul
-                aria-label="전시된 작품"
+                aria-label={labels.shown}
                 className="border-on-credits mt-4 border-t"
               >
                 {works.map(({ id, title }) => (
@@ -133,18 +137,18 @@ export function ExitPage() {
               </ul>
             </Section>
 
-            <Section title="기획 · 디자인 · 개발">
-              <p className="mt-4 text-lg font-bold">유세헌</p>
+            <Section title={labels.design}>
+              <p className="mt-4 text-lg font-bold">{exit.designer}</p>
             </Section>
 
-            <Section title="만든 도구">
+            <Section title={labels.tools}>
               <p lang="en" className="mt-4 text-lg font-bold">
-                {tools}
+                {exit.tools}
               </p>
             </Section>
 
-            <Section title="글꼴">
-              <p className="mt-4 text-lg font-bold">{typefaces}</p>
+            <Section title={labels.fonts}>
+              <p className="mt-4 text-lg font-bold">{exit.typefaces}</p>
             </Section>
           </div>
         </div>
@@ -155,36 +159,24 @@ export function ExitPage() {
         >
           <div className="mx-auto w-full max-w-180">
             <h1 className="font-display text-[clamp(2.25rem,8vw,3.5rem)]/[1.2] font-black tracking-tight">
-              더 좋은 작품으로 찾아뵙겠습니다. 감사합니다.
+              {exit.farewell}
             </h1>
 
             <section className="border-on-credits mt-14 border-t pt-4">
-              <h2 className="font-display text-2xl font-extrabold">연락처</h2>
+              <h2 className="font-display text-2xl font-extrabold">
+                {labels.contacts}
+              </h2>
               <ul className="mt-4 space-y-2 font-bold">
-                <li>
-                  <a
-                    href="https://github.com/seheon99"
-                    className="focus-visible:outline-accent inline-flex min-h-11 items-center underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-offset-2"
-                  >
-                    GitHub
-                  </a>
-                </li>
-                <li>
-                  <a
-                    href="https://blog.seheon.kr"
-                    className="focus-visible:outline-accent inline-flex min-h-11 items-center underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-offset-2"
-                  >
-                    블로그
-                  </a>
-                </li>
-                <li>
-                  <a
-                    href="mailto:seheonyu99@gmail.com"
-                    className="focus-visible:outline-accent inline-flex min-h-11 items-center underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-offset-2"
-                  >
-                    seheonyu99@gmail.com
-                  </a>
-                </li>
+                {exit.contacts.map(({ label, href }) => (
+                  <li key={href}>
+                    <a
+                      href={href}
+                      className="focus-visible:outline-accent inline-flex min-h-11 items-center underline underline-offset-4 focus-visible:outline-3 focus-visible:outline-offset-2"
+                    >
+                      {label}
+                    </a>
+                  </li>
+                ))}
               </ul>
             </section>
 

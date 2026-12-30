@@ -17,7 +17,7 @@ export function PagePrompt({
 }) {
   return (
     <Link
-      href={topicPath(topic.id)}
+      href={topicPath(topic)}
       onNavigate={(event) => {
         event.preventDefault();
         onOpen();

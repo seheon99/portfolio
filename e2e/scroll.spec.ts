@@ -1,8 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
-/** The floor plan's own area. It sits at the top of its section, so it is at 0 once the section fills the view. */
-const floorPlan = (page: Page) =>
-  page.getByRole("application", { name: "전시장" });
+import { rooms, firstWork } from "./support/content";
+import { floorPlan } from "./support/page";
+import { topicPath } from "../src/entities/work";
 
 const scrollY = (page: Page) => page.evaluate(() => Math.round(window.scrollY));
 
@@ -30,7 +30,7 @@ async function expectFirstScreenInView(page: Page) {
 }
 
 /** Holds the keys down until the prompt for a Work appears. */
-async function walkToWork(page: Page, name = "스톡스푼") {
+async function walkToWork(page: Page, name = firstWork.title.ko) {
   await expect(async () => {
     await page.keyboard.down("d");
     await expect(page.getByRole("link", { name: `${name} 보기` })).toBeVisible({
@@ -62,7 +62,7 @@ test.describe("from the first screen into the floor plan", () => {
 
     await expect(page).toHaveURL(/#exhibition$/);
     await expectFloorPlanInView(page);
-    await expect(page.getByRole("status")).toHaveText("입구");
+    await expect(page.getByRole("status")).toHaveText(rooms.entrance);
   });
 
   test("the keyboard scrolls from the first screen to the floor plan", async ({
@@ -99,8 +99,10 @@ test.describe("from the first screen into the floor plan", () => {
     await expectFloorPlanInView(page);
 
     await walkToWork(page);
-    await page.getByRole("link", { name: "스톡스푼 보기" }).click();
-    await expect(page).toHaveURL("/works/stockspoon");
+    await page
+      .getByRole("link", { name: `${firstWork.title.ko} 보기` })
+      .click();
+    await expect(page).toHaveURL(topicPath(firstWork));
 
     await page.goBack();
 
@@ -288,7 +290,7 @@ test.describe("ArrowUp while the plan scrolls in", () => {
 
     // A click on the floor below the Work moves the visitor there.
     const drawing = (await page
-      .getByRole("img", { name: /스톡스푼/ })
+      .getByRole("img", { name: new RegExp(firstWork.title.ko) })
       .boundingBox())!;
     await page.mouse.click(
       drawing.x + drawing.width / 2,

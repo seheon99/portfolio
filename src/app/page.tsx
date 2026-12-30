@@ -3,11 +3,12 @@ import Link from "next/link";
 import { HeroSection } from "@/components";
 import { DirectList } from "@/components/direct-list";
 import { FloorPlan } from "@/components/floor-plan";
-import { floorPlan } from "@/entities/floor-plan";
-import { topics } from "@/entities/work";
+import { getContent, topicsOf } from "@/content/vault";
+import { floorPlanOf } from "@/entities/floor-plan";
 
 /** The first screen and the floor plan are two full-height sections that snap into place. */
 export default function Home() {
+  const content = getContent();
   return (
     <main className="bg-sheet">
       <HeroSection />
@@ -15,8 +16,8 @@ export default function Home() {
         id="exhibition"
         className="relative grid h-dvh snap-start grid-rows-[minmax(0,1fr)] bg-sheet md:grid-cols-[minmax(0,1fr)_13rem]"
       >
-        <FloorPlan plan={floorPlan} topics={topics} />
-        <DirectList />
+        <FloorPlan plan={floorPlanOf(content)} topics={topicsOf(content)} />
+        <DirectList works={content} />
         {/* A phone visitor cannot scroll up over the plan, so this link is the way back. */}
         <Link
           href="#first-screen"

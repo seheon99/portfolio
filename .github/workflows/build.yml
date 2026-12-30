@@ -10,14 +10,9 @@ on:
 permissions:
   contents: read
 
-# One deployment at a time per ref. Queued runs for the same ref deploy in order, so an older queued run
-# cannot overtake a newer one. Re-running an older run deploys its older commit on purpose; that is the rollback.
-concurrency:
-  group: pages-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
-  # Required check on pull requests. It builds the static site and runs the browser test.
+  # Required check on pull requests. It builds the static site as a publishing build, so a sample stops the check,
+  # and runs the browser test.
   build:
     runs-on: ubuntu-latest
     outputs:
@@ -25,13 +20,15 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
+        with:
+          submodules: true
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v3
+        uses: pnpm/action-setup@v6
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -39,7 +36,11 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # Pull requests and pushes to main are publishing builds: PUBLISH=1 stops the build while any content is
+      # still a sample, so a sample cannot reach main.
       - name: Build static site
+        env:
+          PUBLISH: ${{ (github.event_name == 'pull_request' || github.ref == 'refs/heads/main') && '1' || '0' }}
         run: pnpm run build
 
       - name: Install Chromium for browser tests
@@ -60,20 +61,76 @@ jobs:
           name: ${{ steps.artifact.outputs.name }}
           path: out
 
-  # Runs only for pushes or manual runs on main, and deploys the artifact that build just tested.
+  # The made-up exhibition in e2e/fixture-vault, built on its own, with the tests that need content of their own.
+  fixture:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          submodules: true
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Chromium for browser tests
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Run fixture tests
+        run: pnpm run test:fixture
+
+  # Runs only for pushes or manual runs on main, once the build and the made-up exhibition's tests have passed, and
+  # deploys the artifact that build tested. Every deployment shares the github-pages group with publish.yml, so one
+  # runs at a time. GitHub keeps one pending job per group and cancels the older pending one; a running deployment
+  # is never cancelled (cancel-in-progress is false).
   deploy:
-    needs: build
+    needs: [build, fixture]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      # A first attempt deploys only while main is still the commit it was run for, as publish.yml does, so an older
+      # run that finishes late does not put older content back. A re-run on purpose (attempt 2 or later) deploys its
+      # own commit, which is how a rollback is made.
+      - name: Check that main has not moved on
+        id: check
+        env:
+          ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          if [ "$ATTEMPT" != "1" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            echo "re-run attempt $ATTEMPT deploys its own commit, $GITHUB_SHA"
+            exit 0
+          fi
+          current="$(git ls-remote "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/main | cut -f1)"
+          if [ "$current" = "$GITHUB_SHA" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "main is now $current, not $GITHUB_SHA: its own run deploys it"
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Deploy to GitHub Pages
         id: deployment
+        if: steps.check.outputs.deploy == 'true'
         uses: actions/deploy-pages@v5
         with:
           artifact_name: ${{ needs.build.outputs.artifact_name }}

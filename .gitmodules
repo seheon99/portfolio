@@ -1,0 +1,3 @@
+[submodule "vault"]
+	path = vault
+	url = https://github.com/seheon99/portfolio-obsidian-vault.git

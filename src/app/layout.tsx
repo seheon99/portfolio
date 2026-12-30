@@ -3,11 +3,16 @@ import type { Metadata } from "next";
 import React from "react";
 
 import "@/app/globals.css";
+
+import { getContent } from "@/content/vault";
+
 import { GoogleAnalytics } from "./google-analytics";
 
+const { site } = getContent();
+
 export const metadata: Metadata = {
-  title: "Seheon Yu Portfolio",
-  description: "Welcome to the Seheon Yu exhibition",
+  title: site.title,
+  description: site.description,
 };
 
 export default function RootLayout({

@@ -2,10 +2,10 @@ import type { Metadata } from "next";
 
 import Link from "next/link";
 
-import { drawings } from "@/components/drawings";
+import { DrawingView } from "@/components/drawing";
 import { Arrival, EscapeReturn, SeenWork } from "@/components/floor-plan";
 import { SampleDrawing } from "@/components/sample-drawing";
-import { floorPlan } from "@/entities/floor-plan";
+import type { FloorPlan } from "@/entities/floor-plan";
 import type {
   Block,
   DrawingEntry,
@@ -14,19 +14,22 @@ import type {
   Topic,
 } from "@/entities/work";
 
-export const topicMetadata = ({ title, description }: Topic): Metadata => ({
-  title: `${title.ko} | Seheon Yu Portfolio`,
+export const topicMetadata = (
+  { title, description }: Topic,
+  siteTitle: string
+): Metadata => ({
+  title: `${title.ko} | ${siteTitle}`,
   description,
 });
 
 /** The page of a Work or of the Machine Room. */
-export function TopicPage({ topic }: { topic: Topic }) {
+export function TopicPage({ topic, plan }: { topic: Topic; plan: FloorPlan }) {
   return (
     <main
       data-accent={topic.accent}
       className="min-h-dvh bg-sheet text-content"
     >
-      <Arrival plan={floorPlan} workId={topic.id} />
+      <Arrival plan={plan} workId={topic.id} />
       <EscapeReturn />
       {/* The Machine Room is not a Work, so it is not recorded as seen. */}
       {"kind" in topic && <SeenWork workId={topic.id} />}
@@ -158,14 +161,13 @@ function EntryView({
   label: string;
   asList: boolean;
 }) {
-  const Drawing = drawings[entry.drawing];
   return (
     <div className="mt-8">
       {entry.heading && (
         <h3 className="font-display text-xl font-extrabold">{entry.heading}</h3>
       )}
       <div className="mt-3 border-2 border-line">
-        <Drawing label={label} />
+        <DrawingView drawing={entry.drawing} label={label} />
       </div>
       {asList ? (
         <ul className="mt-3 grid gap-2">

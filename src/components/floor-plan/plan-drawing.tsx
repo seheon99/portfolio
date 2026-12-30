@@ -1,13 +1,28 @@
 import { memo } from "react";
 
-import { METRE, type FloorPlan, type Point } from "@/entities/floor-plan";
+import {
+  METRE,
+  textWidth,
+  type FloorPlan,
+  type Point,
+} from "@/entities/floor-plan";
 import type { Exhibit, Topic } from "@/entities/work";
 
-import { drawings } from "../drawings";
+import { DrawingView } from "../drawing";
 import { SampleDrawing } from "../sample-drawing";
 
 /** Space around the building for grid bubbles and dimensions. */
 export const SHEET_MARGIN = 100;
+
+/** The room each line of text may take: a Work's title under its drawing, and an Exhibit's name on its card. */
+const TITLE_SPACE = 180;
+const EXHIBIT_NAME_SPACE = 112;
+
+/** A line wider than its space is squeezed to fit, so it does not run into the next thing. */
+const fitted = (text: string, space: number) =>
+  textWidth(text) > space
+    ? { textLength: space, lengthAdjust: "spacingAndGlyphs" as const }
+    : {};
 
 /** The still part of the floor plan. It never changes while the visitor walks. */
 export const PlanDrawing = memo(function PlanDrawing({
@@ -103,6 +118,7 @@ export const PlanDrawing = memo(function PlanDrawing({
                 x={x + width / 2}
                 y={y + height / 2 + 5}
                 textAnchor="middle"
+                {...fitted(exhibit.name, EXHIBIT_NAME_SPACE)}
                 className="fill-content stroke-none font-display text-[18px] font-extrabold"
               >
                 {exhibit.name}
@@ -181,10 +197,11 @@ export const PlanDrawing = memo(function PlanDrawing({
             )}
             <svg {...drawing}>
               {topic.mainDrawing ? (
-                (() => {
-                  const Drawing = drawings[topic.mainDrawing];
-                  return <Drawing label={`${topic.title.ko} 도면`} fill />;
-                })()
+                <DrawingView
+                  drawing={topic.mainDrawing}
+                  label={`${topic.title.ko} 도면`}
+                  fill
+                />
               ) : (
                 <SampleDrawing title={topic.title.ko} />
               )}
@@ -193,6 +210,7 @@ export const PlanDrawing = memo(function PlanDrawing({
             <text
               aria-hidden
               x={drawing.x + drawing.width / 2}
+              {...fitted(topic.title.ko, TITLE_SPACE)}
               y={
                 // On the side away from the visitor, who would stand on it.
                 front.y > drawing.y
