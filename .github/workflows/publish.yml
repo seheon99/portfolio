@@ -26,7 +26,7 @@ jobs:
       changed: ${{ steps.pointer.outputs.changed }}
     steps:
       - name: Checkout main
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: main
           fetch-depth: 0
@@ -59,16 +59,16 @@ jobs:
       artifact_name: ${{ steps.artifact.outputs.name }}
     steps:
       - name: Checkout the synced branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: automation/content-sync
           submodules: true
 
       - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: pnpm
@@ -107,33 +107,56 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    outputs:
+      sha: ${{ steps.push.outputs.sha }}
     steps:
       - name: Checkout main
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: main
           fetch-depth: 0
 
       - name: Fast-forward main to the validated branch
+        id: push
         run: |
           git fetch origin automation/content-sync
           git merge --ff-only origin/automation/content-sync
           git push origin HEAD:main
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-  # Deploys the artifact that validate tested. A push made with GITHUB_TOKEN does not start other workflows,
-  # so the deploy runs here, after merge, rather than on the push to main.
+  # Deploys the artifact that validate tested. A push made with GITHUB_TOKEN does not start other workflows, so the
+  # deploy runs here, after merge. It shares the github-pages group with build.yml, so the two never deploy at once.
+  # If main has moved on since the merge, its newer commit is deployed by its own run, so this one stops.
   deploy:
     needs: [validate, merge]
     runs-on: ubuntu-latest
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      - name: Check that main has not moved on
+        id: check
+        env:
+          MERGED: ${{ needs.merge.outputs.sha }}
+        run: |
+          current="$(git ls-remote "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/main | cut -f1)"
+          if [ "$current" = "$MERGED" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "main is now $current, not $MERGED: its own run deploys it"
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Deploy to GitHub Pages
         id: deployment
+        if: steps.check.outputs.deploy == 'true'
         uses: actions/deploy-pages@v5
         with:
           artifact_name: ${{ needs.validate.outputs.artifact_name }}
