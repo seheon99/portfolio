@@ -471,6 +471,11 @@ function readContent(): Content {
   const drawings = loadDrawings();
 
   const mainIds = linksUnder(nodes, "Main Works");
+  if (mainIds.length === 0)
+    fail(
+      "exhibition.md",
+      "the exhibition has no Main Work: list at least one under `## Main Works`"
+    );
   const subIds = linksUnder(nodes, "Sub Works");
   const machineIds = linksUnder(nodes, "Machine Room");
   if (machineIds.length !== 1)
@@ -513,6 +518,12 @@ function readContent(): Content {
   });
   const subWorks = subIds.map((id) => {
     const { topic } = readTopic(id, drawings);
+    // A Sub Work's gallery has no room for Exhibits, so the file must not hold any.
+    if (topic.exhibits.length > 0)
+      fail(
+        `${id}.md`,
+        "a Sub Work has no room for Exhibits: move its 전시물 to a Main Work, or remove them"
+      );
     return { ...topic, kind: "sub" as const };
   });
   const { topic: machineRoom } = readTopic(machineIds[0], drawings);

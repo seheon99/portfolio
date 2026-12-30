@@ -149,6 +149,8 @@ const ROOM_NAME_CLEARANCE = 60;
 const FRONT_MARGIN = 20;
 /** How far the turn of the route stands from the east wall. */
 const TURN_INSET = 300;
+/** How far the turn stands from the west wall of its column, when its text is too wide for the east side. */
+const TURN_WEST_INSET = 30;
 /** Where a room's summary and key figure start, from the room's west wall. */
 const TEXT_INSET = 60;
 /** How far a card stands from the route, so that walking the route never opens it. */
@@ -169,6 +171,10 @@ const SUB_SIZE = { width: 140, height: 77 };
 
 /** The Machine Room's wall to the way out, above the south aisle. */
 const MACHINE_ROOM_GAP = 70;
+/** The Machine Room's Exhibit cards: one column down the west side, from the wall between the rows, above the wall to the way out. */
+const MACHINE_CARDS_FROM_MIDDLE = 160;
+const MACHINE_CARD_PITCH = 70;
+const MACHINE_CARD_CLEARANCE = 40;
 
 /** On the route. */
 const DOOR = 120;
@@ -187,7 +193,11 @@ export const textWidth = (text: string) =>
   );
 
 /** The rows and aisles, worked out from the counts. */
-function geometryOf(mainWorks: Content["mainWorks"], subCount: number) {
+function geometryOf(
+  mainWorks: Content["mainWorks"],
+  subCount: number,
+  machineCount: number
+) {
   // The north row has at least two columns, so the turn at the east end is clear of the Sub Works' gallery.
   const columns = Math.max(2, Math.ceil((mainWorks.length + 1) / 2));
   const southMains = Math.max(0, mainWorks.length - columns);
@@ -241,8 +251,18 @@ function geometryOf(mainWorks: Content["mainWorks"], subCount: number) {
   );
 
   const subRows = Math.ceil(Math.max(0, subCount - SUB_PER_ROW) / SUB_PER_ROW);
-  const southAisle =
-    middle + MIDDLE_TO_SOUTH_AISLE + SUB_ROW_PITCH * Math.max(0, subRows - 1);
+  // The Machine Room's Exhibits stand above the wall to the way out, and clear of the wall between the rows.
+  const southAisle = Math.max(
+    middle + MIDDLE_TO_SOUTH_AISLE + SUB_ROW_PITCH * Math.max(0, subRows - 1),
+    machineCount
+      ? middle +
+          MACHINE_CARDS_FROM_MIDDLE +
+          MACHINE_CARD_PITCH * (machineCount - 1) +
+          MACHINE_ROOM_GAP +
+          MACHINE_CARD_CLEARANCE +
+          EAST_CARD.height
+      : 0
+  );
 
   return {
     columns,
@@ -272,7 +292,10 @@ function exhibitSpotsOf(
   const eastCards = range(east).map((i) => {
     const y = north
       ? room.y + EAST_CARD.top + EAST_CARD.pitch * i
-      : height - EAST_CARD.top - EAST_CARD.height - EAST_CARD.pitch * i;
+      : height -
+        EAST_CARD.top -
+        EAST_CARD.height -
+        EAST_CARD.pitch * (east - 1 - i);
     return {
       drawing: { x, y, width: EAST_CARD.width, height: EAST_CARD.height },
       front: { x: x - 20, y: y + EAST_CARD.height / 2 },
@@ -295,6 +318,68 @@ function exhibitSpotsOf(
   return [...eastCards, ...westCards];
 }
 
+/** A Main Work's summary and key figure, from its room's west wall, and how far they reach. */
+const FIGURE_SCALE = 56 / 18;
+const FIGURE_LINES_INSET = 200;
+const TEXT_CLEARANCE = 20;
+const reachOf = ({ summary, keyFigure }: Content["mainWorks"][number]) =>
+  Math.max(
+    0,
+    ...(summary ? [TEXT_INSET + textWidth(summary)] : []),
+    ...(keyFigure
+      ? [
+          TEXT_INSET + textWidth(keyFigure.value) * FIGURE_SCALE,
+          ...keyFigure.lines.map(
+            (line) => TEXT_INSET + FIGURE_LINES_INSET + textWidth(line)
+          ),
+        ]
+      : [])
+  );
+
+/**
+ * The turn of the route, which goes down the last column. It is east of the column, as today, unless the Main Work
+ * in that column has a summary or key figure that reaches that far. Then the turn is beside the column's west
+ * wall, where it crosses none of that text.
+ */
+function turnOf(
+  mainWorks: Content["mainWorks"],
+  columns: number,
+  width: number
+) {
+  const lastColumn = ENTRANCE + COLUMN * (columns - 1);
+  const reach = Math.max(
+    0,
+    ...mainWorks
+      .filter((_, i) => i === columns - 1 || i === columns)
+      .map(reachOf)
+  );
+  if (reach + TEXT_CLEARANCE <= TURN_INSET) return width - TURN_INSET;
+  if (lastColumn + reach > width - TEXT_CLEARANCE)
+    throw new Error(
+      "The summary or key figure of a Main Work in the last column is too wide for its room. Shorten it."
+    );
+  return lastColumn + TURN_WEST_INSET;
+}
+
+/** The Machine Room's Exhibits: one column down its west side, above the wall to the way out, in file order from the top. */
+function machineSpotsOf(room: Rect, count: number, wall: number): Place[] {
+  const x = room.x + WEST_CARD.x;
+  return range(count).map((i) => {
+    const y =
+      wall -
+      MACHINE_CARD_CLEARANCE -
+      EAST_CARD.height -
+      EAST_CARD.pitch * (count - 1 - i);
+    return {
+      drawing: { x, y, width: WEST_CARD.width, height: EAST_CARD.height },
+      front: {
+        x: x + WEST_CARD.width + FRONT_OFFSET,
+        y: y + EAST_CARD.height / 2,
+      },
+    };
+  });
+}
+
 /**
  * The floor plan, from the content. The rooms, walls, doors, route and places follow from the number of Main Works,
  * the Exhibits in each room and the number of Sub Works. A room with more Exhibits grows the aisle beside it.
@@ -308,12 +393,23 @@ export function floorPlanOf({
   Content,
   "floorPlan" | "mainWorks" | "subWorks" | "machineRoom"
 >): FloorPlan {
-  const geo = geometryOf(mainWorks, subWorks.length);
+  const geo = geometryOf(
+    mainWorks,
+    subWorks.length,
+    machineRoom.exhibits.length
+  );
   const { columns, galleryColumns, northAisle: NA, middle: MIDDLE } = geo;
   const { southAisle: SA, width, height } = geo;
   const column = (index: number) => ENTRANCE + COLUMN * index;
   const machineRoomSouth = SA - MACHINE_ROOM_GAP;
-  const turn = width - TURN_INSET;
+  const turn = turnOf(mainWorks, columns, width);
+  const machineRoomRect: Room = {
+    name: machineRoom.title.ko,
+    x: 0,
+    y: MIDDLE,
+    width: ENTRANCE,
+    height: machineRoomSouth - MIDDLE,
+  };
 
   // Each Main Work's room, in the order of the route
   const mainRooms = mainWorks.map((work, i) => {
@@ -367,20 +463,19 @@ export function floorPlanOf({
     rooms: [
       { name: names.entrance, x: 0, y: 0, width: ENTRANCE, height: MIDDLE },
       ...mainRooms.map(({ room }) => room),
-      {
-        name: names.subWorks,
-        x: galleryX,
-        y: MIDDLE,
-        width: COLUMN * galleryColumns,
-        height: height - MIDDLE,
-      },
-      {
-        name: machineRoom.title.ko,
-        x: 0,
-        y: MIDDLE,
-        width: ENTRANCE,
-        height: machineRoomSouth - MIDDLE,
-      },
+      // A gallery with no Sub Works has no name on the plan
+      ...(subWorks.length
+        ? [
+            {
+              name: names.subWorks,
+              x: galleryX,
+              y: MIDDLE,
+              width: COLUMN * galleryColumns,
+              height: height - MIDDLE,
+            },
+          ]
+        : []),
+      machineRoomRect,
       {
         name: names.exit,
         x: 0,
@@ -436,19 +531,29 @@ export function floorPlanOf({
         front: { x: 180, y: MIDDLE + 200 },
       },
     ],
-    exhibitPlaces: mainRooms.flatMap(({ work, room, north }) => {
-      const spots = exhibitSpotsOf(
-        room,
-        work.exhibits.length,
-        north,
-        north ? NA : SA,
-        height
-      );
-      return work.exhibits.map((exhibit, i) => ({
-        exhibitId: exhibit.id,
-        ...spots[i],
-      }));
-    }),
+    exhibitPlaces: [
+      ...mainRooms.flatMap(({ work, room, north }) => {
+        const spots = exhibitSpotsOf(
+          room,
+          work.exhibits.length,
+          north,
+          north ? NA : SA,
+          height
+        );
+        return work.exhibits.map((exhibit, i) => ({
+          exhibitId: exhibit.id,
+          ...spots[i],
+        }));
+      }),
+      ...machineSpotsOf(
+        machineRoomRect,
+        machineRoom.exhibits.length,
+        machineRoomSouth
+      ).map((spot, i) => ({
+        exhibitId: machineRoom.exhibits[i].id,
+        ...spot,
+      })),
+    ],
     summaries: mainRooms.map(({ work, room, north }) => ({
       workId: work.id,
       at: { x: room.x + TEXT_INSET, y: north ? NA + 184 : SA - 70 },
