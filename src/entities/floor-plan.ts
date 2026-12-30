@@ -16,6 +16,11 @@ export interface Room extends Rect {
   name: string;
 }
 
+interface Size {
+  width: number;
+  height: number;
+}
+
 /** Where something is shown, and where to look at it from. */
 interface Place {
   /** The drawing or panel, which stands in the room and cannot be walked through. */
@@ -149,8 +154,6 @@ const ROOM_NAME_CLEARANCE = 60;
 const FRONT_MARGIN = 20;
 /** How far the turn of the route stands from the east wall. */
 const TURN_INSET = 300;
-/** How far the turn stands from the west wall of its column, when its text is too wide for the east side. */
-const TURN_WEST_INSET = 30;
 /** Where a room's summary and key figure start, from the room's west wall. */
 const TEXT_INSET = 60;
 /** How far a card stands from the route, so that walking the route never opens it. */
@@ -172,9 +175,14 @@ const SUB_SIZE = { width: 140, height: 77 };
 /** The Machine Room's wall to the way out, above the south aisle. */
 const MACHINE_ROOM_GAP = 70;
 /** The Machine Room's Exhibit cards: one column down the west side, from the wall between the rows, above the wall to the way out. */
+const MACHINE_CARD = {
+  x: 20,
+  width: 124,
+  height: 50,
+  pitch: 70,
+  clearance: 40,
+};
 const MACHINE_CARDS_FROM_MIDDLE = 160;
-const MACHINE_CARD_PITCH = 70;
-const MACHINE_CARD_CLEARANCE = 40;
 
 /** On the route. */
 const DOOR = 120;
@@ -257,10 +265,10 @@ function geometryOf(
     machineCount
       ? middle +
           MACHINE_CARDS_FROM_MIDDLE +
-          MACHINE_CARD_PITCH * (machineCount - 1) +
+          MACHINE_CARD.pitch * (machineCount - 1) +
           MACHINE_ROOM_GAP +
-          MACHINE_CARD_CLEARANCE +
-          EAST_CARD.height
+          MACHINE_CARD.clearance +
+          MACHINE_CARD.height
       : 0
   );
 
@@ -277,6 +285,17 @@ function geometryOf(
     south,
   };
 }
+
+/** A card stands at (x, y). A visitor stands at its middle, at the given x, to look at it. */
+const cardPlace = (
+  x: number,
+  y: number,
+  card: Size,
+  frontX: number
+): Place => ({
+  drawing: { x, y, width: card.width, height: card.height },
+  front: { x: frontX, y: y + card.height / 2 },
+});
 
 /** The place of the Exhibits of a room: the east column first, then the west, each in order of its file. */
 function exhibitSpotsOf(
@@ -296,24 +315,15 @@ function exhibitSpotsOf(
         EAST_CARD.top -
         EAST_CARD.height -
         EAST_CARD.pitch * (east - 1 - i);
-    return {
-      drawing: { x, y, width: EAST_CARD.width, height: EAST_CARD.height },
-      front: { x: x - 20, y: y + EAST_CARD.height / 2 },
-    };
+    return cardPlace(x, y, EAST_CARD, x - 20);
   });
   const westCards = range(west).map((j) => {
     const y = north
       ? aisle - WEST_CARD.gap - WEST_CARD.pitch * j
       : aisle + WEST_CARD.gap + WEST_CARD.pitch * j;
     const x = room.x + WEST_CARD.x;
-    return {
-      drawing: { x, y, width: WEST_CARD.width, height: WEST_CARD.height },
-      // Stood to the right of the card, where the next card in the column is not nearer.
-      front: {
-        x: x + WEST_CARD.width + FRONT_OFFSET,
-        y: y + WEST_CARD.height / 2,
-      },
-    };
+    // Stood to the right of the card, where the next card in the column is not nearer.
+    return cardPlace(x, y, WEST_CARD, x + WEST_CARD.width + FRONT_OFFSET);
   });
   return [...eastCards, ...westCards];
 }
@@ -322,7 +332,11 @@ function exhibitSpotsOf(
 const FIGURE_SCALE = 56 / 18;
 const FIGURE_LINES_INSET = 200;
 const TEXT_CLEARANCE = 20;
-const reachOf = ({ summary, keyFigure }: Content["mainWorks"][number]) =>
+/** How far a summary or key figure reaches from its room's west wall. A room's text must stay inside the room. */
+export const reachOf = ({
+  summary,
+  keyFigure,
+}: Pick<Content["mainWorks"][number], "summary" | "keyFigure">) =>
   Math.max(
     0,
     ...(summary ? [TEXT_INSET + textWidth(summary)] : []),
@@ -336,10 +350,13 @@ const reachOf = ({ summary, keyFigure }: Content["mainWorks"][number]) =>
       : [])
   );
 
+/** The widest a summary or key figure may reach from its room's west wall: the room less a margin at its east wall. */
+export const MAX_TEXT_REACH = COLUMN - TEXT_CLEARANCE;
+
 /**
- * The turn of the route, which goes down the last column. It is east of the column, as today, unless the Main Work
- * in that column has a summary or key figure that reaches that far. Then the turn is beside the column's west
- * wall, where it crosses none of that text.
+ * The turn of the route, which goes down the last column. It stands 300 from the east wall, as today, past every
+ * drawing and front in the column. Text in the column's rooms that reaches further pushes the turn east of itself,
+ * so the route never crosses it.
  */
 function turnOf(
   mainWorks: Content["mainWorks"],
@@ -353,30 +370,19 @@ function turnOf(
       .filter((_, i) => i === columns - 1 || i === columns)
       .map(reachOf)
   );
-  if (reach + TEXT_CLEARANCE <= TURN_INSET) return width - TURN_INSET;
-  if (lastColumn + reach > width - TEXT_CLEARANCE)
-    throw new Error(
-      "The summary or key figure of a Main Work in the last column is too wide for its room. Shorten it."
-    );
-  return lastColumn + TURN_WEST_INSET;
+  return Math.max(width - TURN_INSET, lastColumn + reach + TEXT_CLEARANCE);
 }
 
 /** The Machine Room's Exhibits: one column down its west side, above the wall to the way out, in file order from the top. */
 function machineSpotsOf(room: Rect, count: number, wall: number): Place[] {
-  const x = room.x + WEST_CARD.x;
+  const x = room.x + MACHINE_CARD.x;
   return range(count).map((i) => {
     const y =
       wall -
-      MACHINE_CARD_CLEARANCE -
-      EAST_CARD.height -
-      EAST_CARD.pitch * (count - 1 - i);
-    return {
-      drawing: { x, y, width: WEST_CARD.width, height: EAST_CARD.height },
-      front: {
-        x: x + WEST_CARD.width + FRONT_OFFSET,
-        y: y + EAST_CARD.height / 2,
-      },
-    };
+      MACHINE_CARD.clearance -
+      MACHINE_CARD.height -
+      MACHINE_CARD.pitch * (count - 1 - i);
+    return cardPlace(x, y, MACHINE_CARD, x + MACHINE_CARD.width + FRONT_OFFSET);
   });
 }
 

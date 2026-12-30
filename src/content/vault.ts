@@ -3,6 +3,7 @@ import path from "node:path";
 
 import { parse } from "yaml";
 
+
 import type {
   Accent,
   Block,
@@ -16,6 +17,8 @@ import type {
   Topic,
 } from "@/entities/work";
 import type { BilingualString } from "@/types";
+
+import { MAX_TEXT_REACH, reachOf } from "../entities/floor-plan";
 
 /*
  * The exhibition's content, read from the vault at build time. This is the only module that reads the vault.
@@ -140,9 +143,9 @@ class Fields {
 function readFile(root: string, file: string): { front: Fields; body: string } {
   const full = path.join(root, file);
   if (!existsSync(full)) fail(file, "the file does not exist");
-  const match = readFileSync(full, "utf8").match(
-    /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/
-  );
+  // Windows line endings read the same as Unix ones.
+  const text = readFileSync(full, "utf8").replace(/\r\n?/g, "\n");
+  const match = text.match(/^---\n([\s\S]*?)\n---\n?([\s\S]*)$/);
   if (!match)
     fail(
       file,
@@ -160,6 +163,10 @@ function readFile(root: string, file: string): { front: Fields; body: string } {
   return { front: new Fields(file, data), body: match[2] };
 }
 
+/** What a drawing may not hold: scripts, event handlers, other documents and external links. */
+const UNSAFE_SVG =
+  /<script\b|<foreignObject\b|<!ENTITY|<!DOCTYPE|\son[a-z]+\s*=|(?:href|src)\s*=\s*["']?\s*(?:https?:|\/\/|javascript:|data:)|url\(\s*["']?\s*(?:https?:|\/\/)/i;
+
 function loadDrawings(root: string): Map<string, Drawing> {
   const dir = path.join(root, "drawings");
   const drawings = new Map<string, Drawing>();
@@ -170,6 +177,11 @@ function loadDrawings(root: string): Map<string, Drawing> {
       /<svg\b[^>]*?\sviewBox="([^"]+)"[^>]*>([\s\S]*)<\/svg>\s*$/
     );
     if (!match) fail(`drawings/${name}`, "not an SVG drawing with a viewBox");
+    if (UNSAFE_SVG.test(source))
+      fail(
+        `drawings/${name}`,
+        "the drawing has a script, an event attribute or an external reference; a drawing is only shapes and text"
+      );
     drawings.set(name, { name, viewBox: match[1], body: match[2] });
   }
   return drawings;
@@ -205,12 +217,12 @@ function nodesOf(body: string): Node[] {
     }
     const last = nodes.at(-1);
     const embed = line.match(/^!\[\[(.+)\]\]$/);
+    const list = line.match(/^(?:- |\d+\. )(.*)$/);
     if (line.startsWith("## ")) nodes.push({ kind: "h2", text: line.slice(3) });
     else if (line.startsWith("### "))
       nodes.push({ kind: "h3", text: line.slice(4) });
     else if (embed) nodes.push({ kind: "embed", text: embed[1] });
-    else if (line.startsWith("- "))
-      nodes.push({ kind: "li", text: line.slice(2) });
+    else if (list) nodes.push({ kind: "li", text: list[1] });
     else {
       const kind = line.startsWith("> ") ? "quote" : "p";
       const rest = kind === "quote" ? line.slice(2) : line;
@@ -224,7 +236,7 @@ function nodesOf(body: string): Node[] {
 
 /** `**label:** text`, as a point of a Gallery or an Exhibit. */
 function labelled(text: string): Labelled | undefined {
-  const match = text.match(/^\*\*(.+?):\*\* (.+)$/);
+  const match = text.match(/^\*\*(.+?)(?::\*\*|\*\*:) (.+)$/);
   return match ? { label: match[1], text: match[2] } : undefined;
 }
 
@@ -311,11 +323,9 @@ function readExhibits(
       drafts.push({ name: node.text, paragraphs: [], points: [] });
     else if (!draft)
       fail(file, `"${node.text}" in 전시물 is not under an Exhibit's heading`);
-    else if (
-      node.kind === "p" &&
-      draft.title === undefined &&
-      node.text.startsWith("title: ")
-    ) {
+    else if (node.kind === "p" && node.text.startsWith("title: ")) {
+      if (draft.title !== undefined)
+        fail(file, `the Exhibit "${draft.name}" has a second \`title:\` line`);
       const split = node.text.slice("title: ".length).split(" | ");
       if (split.length !== 2)
         fail(
@@ -393,8 +403,11 @@ function readSection(file: string, heading: string, nodes: Node[]): Block {
       const link = node.text.match(/^\[(.+?)\]\((.+)\)$/);
       if (link) links.push({ label: link[1], href: link[2] });
       else items.push(node.text);
-    } else if (node.kind === "quote") quotation = node.text;
-    else
+    } else if (node.kind === "quote") {
+      if (quotation !== undefined)
+        fail(file, `"${heading}" has a second quotation; a section has one`);
+      quotation = node.text;
+    } else
       fail(
         file,
         `"${heading}" holds a ${node.kind === "embed" ? "drawing" : "heading"} outside a Drawing Scale`
@@ -474,7 +487,7 @@ function linksUnder(nodes: Node[], heading: string): string[] {
     if (node.kind !== "li" || !link)
       fail(
         "exhibition.md",
-        `"${node.text}" under "${heading}" must be a link such as [[stockspoon]]`
+        `"${node.text}" under "${heading}" must be a link such as [[file-name]]`
       );
     ids.push(link[1]);
   }
@@ -484,6 +497,8 @@ function linksUnder(nodes: Node[], heading: string): string[] {
 function readContent(root: string, release: boolean): Content {
   const { front: e, body } = readFile(root, "exhibition.md");
   const nodes = nodesOf(body);
+  if (nodes.length && nodes[0].kind !== "h2")
+    fail("exhibition.md", "the text starts before the first heading");
   const drawings = loadDrawings(root);
 
   const mainIds = linksUnder(nodes, "Main Works");
@@ -525,6 +540,16 @@ function readContent(root: string, release: boolean): Content {
 
   const mainWorks = mainIds.map((id, i) => {
     const { topic, front } = readTopic(root, id, drawings);
+    if (!topic.isSample && (!topic.keyFigure || !topic.mainDrawing))
+      fail(
+        `${id}.md`,
+        "a Main Work that is not a sample needs `keyFigureValue` and `mainDrawing` in its properties"
+      );
+    if (reachOf(topic) > MAX_TEXT_REACH)
+      fail(
+        `${id}.md`,
+        "its summary or key figure is too wide for its room: shorten it"
+      );
     return {
       ...topic,
       kind: "main" as const,
