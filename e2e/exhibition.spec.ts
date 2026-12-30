@@ -8,8 +8,16 @@ import {
   rooms,
 } from "./support/content";
 import { currentRoom, floorPlan, teleportToExit } from "./support/page";
+import {
+  card,
+  panel,
+  prompt,
+  standAtWork,
+  walkFor,
+  walkUntilIn,
+} from "./support/walk";
 import { worksOf } from "../src/content/vault";
-import { Exhibit, topicPath } from "../src/entities/work";
+import { topicPath } from "../src/entities/work";
 
 const entryRoom = rooms.entrance;
 /** A second Main Work, which a shared link opens. */
@@ -21,28 +29,6 @@ const phone = { viewport: { width: 390, height: 844 }, hasTouch: true };
 
 const entrance = (page: Page) =>
   page.getByRole("link", { name: "전시장 입장" });
-
-/** Holds the keys down. Like a real keyboard, a held key keeps repeating. */
-async function walkFor(page: Page, milliseconds: number, ...keys: string[]) {
-  const end = Date.now() + milliseconds;
-  while (Date.now() < end) {
-    for (const key of keys) await page.keyboard.down(key);
-    await page.waitForTimeout(50);
-  }
-  for (const key of keys) await page.keyboard.up(key);
-}
-
-async function walkUntilIn(page: Page, room: string, ...keys: string[]) {
-  await expect(async () => {
-    for (const key of keys) await page.keyboard.down(key);
-    await expect(currentRoom(page)).toHaveText(room, { timeout: 100 });
-  }).toPass({ timeout: 15_000 });
-  for (const key of keys) await page.keyboard.up(key);
-}
-
-/** The invitation that appears near a Work. */
-const prompt = (page: Page, name = firstWork.title.ko) =>
-  page.getByRole("link", { name: `${name} 보기` });
 
 /** The entrance, the doorway and the front of the Work are in one line. */
 async function walkToWork(page: Page) {
@@ -445,8 +431,10 @@ test.describe("visiting a Work", () => {
       await walkToWork(page);
       await page.keyboard.press("Enter");
       await expectWorkPage(page);
-      // Reading, and even reloading, does not lose the place.
+      // Reading, and even reloading, does not lose the place. Back waits until the reloaded page has started: a
+      // Back press during its start, when the router replaces the history entry, is not handled.
       await page.reload();
+      await page.waitForLoadState("networkidle");
 
       await goBack(page);
 
@@ -590,23 +578,6 @@ test.describe("visiting a Work", () => {
 
 /** The Exhibits of the first Main Work, in the order of its file. */
 const exhibits = firstWork.exhibits;
-
-/** The card of an Exhibit, named by its heading. */
-const card = (page: Page, exhibit: Exhibit) =>
-  page.getByRole("dialog", { name: exhibit.title.ko });
-
-/** An Exhibit's panel on the floor plan, named by its short name. */
-const panel = (page: Page, exhibit: Exhibit) =>
-  page.locator("svg text", {
-    hasText: new RegExp(`^${exhibit.name}$`),
-  });
-
-/** Teleports in front of the first Main Work first, so that the panels around it are in view. */
-async function standAtWork(page: Page) {
-  await page.goto(topicPath(firstWork));
-  await page.getByRole("link", { name: "전시장으로 돌아가기" }).click();
-  await expect(prompt(page)).toBeVisible();
-}
 
 test.describe("looking at an Exhibit", () => {
   test("standing in front of a Work opens no card", async ({ page }) => {
@@ -864,6 +835,33 @@ test.describe("leaving the exhibition", () => {
       await page.mouse.click(mark.x + mark.width / 2, mark.y + mark.height / 2);
       await expect.poll(irisShown, { timeout: 1_000 }).toBe(true);
     }).toPass({ timeout: 10_000 });
+
+    // Pointer events pass through the iris, so it is checked by its place and stacking instead: it fills the
+    // whole screen, above the direct list and the title block, which are the things it must cover.
+    const cover = await page.evaluate(() => {
+      const iris = document.querySelector("[data-iris]")!;
+      const box = iris.getBoundingClientRect();
+      const stacked = (element: Element) => {
+        let max = 0;
+        for (let node: Element | null = element; node; node = node.parentElement) {
+          const z = getComputedStyle(node).zIndex;
+          if (z !== "auto") max = Math.max(max, Number(z));
+        }
+        return max;
+      };
+      const list = document.querySelector('nav[aria-label="작품 목록"]')!;
+      const title = document.querySelector('[role="status"]')!;
+      return {
+        fillsScreen:
+          box.x === 0 &&
+          box.y === 0 &&
+          box.width === innerWidth &&
+          box.height === innerHeight,
+        overList: stacked(iris) > stacked(list),
+        overTitle: stacked(iris) > stacked(title),
+      };
+    });
+    expect(cover).toEqual({ fillsScreen: true, overList: true, overTitle: true });
     await expect(page).toHaveURL("/exhibition/exit", { timeout: 10_000 });
   });
 
