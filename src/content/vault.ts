@@ -79,22 +79,16 @@ function fail(file: string, reason: string): never {
 class Fields {
   constructor(
     private readonly file: string,
-    private readonly data: unknown,
-    private readonly at = ""
+    private readonly data: unknown
   ) {
     if (typeof data !== "object" || data === null || Array.isArray(data))
-      fail(
-        file,
-        at
-          ? `\`${at.slice(0, -1)}\` must hold properties`
-          : "the frontmatter must hold properties"
-      );
+      fail(file, "the frontmatter must hold properties");
   }
 
   private get(key: string): unknown {
     const value = (this.data as Record<string, unknown>)[key];
     if (value === undefined)
-      fail(this.file, `missing required property \`${this.at}${key}\``);
+      fail(this.file, `missing required property \`${key}\``);
     return value;
   }
 
@@ -105,7 +99,7 @@ class Fields {
   text(key: string): string {
     const value = this.get(key);
     if (typeof value !== "string" || value.trim() === "")
-      fail(this.file, `property \`${this.at}${key}\` must be text`);
+      fail(this.file, `property \`${key}\` must be text`);
     return value;
   }
 
@@ -116,28 +110,15 @@ class Fields {
   flag(key: string): boolean {
     const value = this.get(key);
     if (typeof value !== "boolean")
-      fail(this.file, `property \`${this.at}${key}\` must be true or false`);
+      fail(this.file, `property \`${key}\` must be true or false`);
     return value;
   }
 
   texts(key: string): string[] {
     const value = this.get(key);
     if (!Array.isArray(value) || !value.every((v) => typeof v === "string"))
-      fail(this.file, `property \`${this.at}${key}\` must be a list of text`);
+      fail(this.file, `property \`${key}\` must be a list of text`);
     return value as string[];
-  }
-
-  object(key: string): Fields {
-    return new Fields(this.file, this.get(key), `${this.at}${key}.`);
-  }
-
-  list(key: string): Fields[] {
-    const value = this.get(key);
-    if (!Array.isArray(value))
-      fail(this.file, `property \`${this.at}${key}\` must be a list`);
-    return value.map(
-      (item, i) => new Fields(this.file, item, `${this.at}${key}[${i}].`)
-    );
   }
 }
 
@@ -418,7 +399,7 @@ function readSection(file: string, heading: string, nodes: Node[]): Block {
   };
 }
 
-/** Reads a Work's file, or the Machine Room's. */
+/** Reads a Work's file, or the Machine Room's. The file name is the address. */
 function readTopic(
   id: string,
   drawings: Map<string, Drawing>
@@ -430,8 +411,13 @@ function readTopic(
       `"${id}" cannot be a file name; use lower-case letters, digits and hyphens`
     );
   if (!existsSync(path.join(VAULT, file)))
-    fail(file, "the Work is listed in exhibition.md, but there is no file for it");
+    fail(
+      file,
+      "the Work is listed in exhibition.md, but there is no file for it"
+    );
   const { front, body } = readFile(file);
+  const title = { ko: front.text("title"), en: front.text("englishTitle") };
+  const description = front.text("description");
   const isSample = front.flag("sample");
   const mainDrawing = front.optionalText("mainDrawing");
   const { blocks, exhibits } = readBody(
@@ -443,36 +429,80 @@ function readTopic(
   );
   const topic: Topic = {
     id,
-    title: { ko: front.text("ko"), en: front.text("en") },
-    description: front.text("description"),
+    title,
+    description,
     body: blocks,
     exhibits,
     isSample,
   };
   const summary = front.optionalText("summary");
   if (summary) topic.summary = summary;
-  if (front.has("keyFigure")) {
-    const keyFigure = front.object("keyFigure");
+  if (front.has("keyFigureValue"))
     topic.keyFigure = {
-      value: keyFigure.text("value"),
-      lines: keyFigure.texts("lines"),
+      value: front.text("keyFigureValue"),
+      lines: front.has("keyFigureLines") ? front.texts("keyFigureLines") : [],
     };
-  }
   if (mainDrawing)
     topic.mainDrawing = drawingNamed(drawings, file, mainDrawing);
   return { topic, front };
 }
 
-function readContent(): Content {
-  const exhibitionFile = "exhibition.md";
-  const { front: e } = readFile(exhibitionFile);
-  const drawings = loadDrawings();
-  const floor = e.object("floorPlan");
-  const rooms = floor.object("rooms");
-  const exit = e.object("exit");
-  const labels = exit.object("labels");
+/** The `[[name]]` links under one heading of exhibition.md, in order. */
+function linksUnder(nodes: Node[], heading: string): string[] {
+  const start = nodes.findIndex((n) => n.kind === "h2" && n.text === heading);
+  if (start < 0) fail("exhibition.md", `there is no \`## ${heading}\` heading`);
+  const ids: string[] = [];
+  for (const node of nodes.slice(start + 1)) {
+    if (node.kind === "h2") break;
+    const link = node.text.match(/^\[\[([^\]]+)\]\]$/);
+    if (node.kind !== "li" || !link)
+      fail(
+        "exhibition.md",
+        `"${node.text}" under "${heading}" must be a link such as [[stockspoon]]`
+      );
+    ids.push(link[1]);
+  }
+  return ids;
+}
 
-  const mainWorks = e.texts("mainWorks").map((id, i) => {
+function readContent(): Content {
+  const { front: e, body } = readFile("exhibition.md");
+  const nodes = nodesOf(body);
+  const drawings = loadDrawings();
+
+  const mainIds = linksUnder(nodes, "Main Works");
+  const subIds = linksUnder(nodes, "Sub Works");
+  const machineIds = linksUnder(nodes, "Machine Room");
+  if (machineIds.length !== 1)
+    fail(
+      "exhibition.md",
+      "the Machine Room section must link exactly one file"
+    );
+  const contacts = nodes
+    .slice(nodes.findIndex((n) => n.kind === "h2" && n.text === "Contacts") + 1)
+    .filter((n) => n.kind === "li")
+    .map((n) => {
+      const link = n.text.match(/^\[(.+?)\]\((.+)\)$/);
+      if (!link)
+        fail(
+          "exhibition.md",
+          `"${n.text}" under "Contacts" must be a link [label](address)`
+        );
+      return { label: link[1], href: link[2] };
+    });
+
+  // A file that is not listed is a draft: the build says so, and carries on.
+  const listed = new Set([
+    "exhibition.md",
+    ...[...mainIds, ...subIds, ...machineIds].map((id) => `${id}.md`),
+  ]);
+  for (const file of readdirSync(VAULT))
+    if (file.endsWith(".md") && !listed.has(file))
+      console.warn(
+        `vault/${file}: not listed in exhibition.md, so it is not built (draft)`
+      );
+
+  const mainWorks = mainIds.map((id, i) => {
     const { topic, front } = readTopic(id, drawings);
     return {
       ...topic,
@@ -481,11 +511,11 @@ function readContent(): Content {
       room: front.text("room"),
     };
   });
-  const subWorks = e.texts("subWorks").map((id) => {
+  const subWorks = subIds.map((id) => {
     const { topic } = readTopic(id, drawings);
     return { ...topic, kind: "sub" as const };
   });
-  const { topic: machineRoom } = readTopic(e.text("machineRoom"), drawings);
+  const { topic: machineRoom } = readTopic(machineIds[0], drawings);
 
   return {
     site: {
@@ -493,34 +523,31 @@ function readContent(): Content {
       description: e.text("siteDescription"),
     },
     floorPlan: {
-      name: floor.text("name"),
-      title: floor.text("title"),
-      description: floor.text("description"),
+      name: e.text("floorPlanName"),
+      title: e.text("floorPlanTitle"),
+      description: e.text("floorPlanDescription"),
       rooms: {
-        entrance: rooms.text("entrance"),
-        subWorks: rooms.text("subWorks"),
-        exit: rooms.text("exit"),
+        entrance: e.text("entranceRoom"),
+        subWorks: e.text("subWorksRoom"),
+        exit: e.text("exitRoom"),
       },
     },
     exit: {
-      title: exit.text("title"),
-      description: exit.text("description"),
-      farewell: exit.text("farewell"),
-      designer: exit.text("designer"),
-      tools: exit.text("tools"),
-      typefaces: exit.text("typefaces"),
+      title: e.text("exitTitle"),
+      description: e.text("exitDescription"),
+      farewell: e.text("farewell"),
+      designer: e.text("designer"),
+      tools: e.text("tools"),
+      typefaces: e.text("typefaces"),
       labels: {
-        seen: labels.text("seen"),
-        shown: labels.text("shown"),
-        design: labels.text("design"),
-        tools: labels.text("tools"),
-        fonts: labels.text("fonts"),
-        contacts: labels.text("contacts"),
+        seen: e.text("seenLabel"),
+        shown: e.text("shownLabel"),
+        design: e.text("designLabel"),
+        tools: e.text("toolsLabel"),
+        fonts: e.text("fontsLabel"),
+        contacts: e.text("contactsLabel"),
       },
-      contacts: exit.list("contacts").map((c) => ({
-        label: c.text("label"),
-        href: c.text("href"),
-      })),
+      contacts,
     },
     mainWorks,
     subWorks,
