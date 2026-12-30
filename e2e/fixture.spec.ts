@@ -1,7 +1,22 @@
 import { expect, test, type Page } from "@playwright/test";
 
 import { content, machineRoom, pages, rooms } from "./support/content";
-import { currentRoom, teleportToExit } from "./support/page";
+import {
+  clickPlan,
+  currentRoom,
+  onDrawing,
+  teleportTo,
+  teleportToExit,
+} from "./support/page";
+import {
+  card,
+  panel,
+  prompt,
+  standAtWork,
+  walkFor,
+  walkUntilIn,
+  walkUntilVisible,
+} from "./support/walk";
 import { worksOf } from "../src/content/vault";
 import { floorPlanOf } from "../src/entities/floor-plan";
 import { topicPath } from "../src/entities/work";
@@ -191,5 +206,168 @@ test.describe("the made-up exhibition", () => {
         await page.keyboard.up("a");
       }
     }).toPass({ timeout: 40_000 });
+  });
+});
+
+test.describe("the made-up exhibition's Exhibits and Galleries", () => {
+  // The first Main Work has three Exhibits; the walk to the north-west one passes the one to its south.
+  const [, second, third] = content.mainWorks[0].exhibits;
+  const harbor = content.mainWorks[1];
+  const machine = machineRoom.title.ko;
+  const exhibitFront = (exhibit: { id: string }) =>
+    floorPlanOf(content).exhibitPlaces.find(
+      (place) => place.exhibitId === exhibit.id
+    )!.front;
+
+  test("walking next to an Exhibit opens its card, and walking away closes it", async ({
+    page,
+  }) => {
+    await page.goto("/exhibition");
+    await standAtWork(page);
+    await walkFor(page, 150, "w");
+    await walkUntilVisible(page, card(page, third), "a");
+
+    // Opened by walking: the card does not take focus.
+    await expect(card(page, third)).not.toBeFocused();
+    await walkUntilVisible(page, prompt(page), "d");
+    await expect(card(page, third)).toBeHidden();
+  });
+
+  test("walking from one Exhibit to its neighbour swaps the card", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 1440, height: 1400 });
+    await page.goto("/exhibition");
+    await expect(currentRoom(page)).toHaveText(rooms.entrance);
+    await teleportTo(page, exhibitFront(third), content.mainWorks[0].room);
+    await expect(card(page, third)).toBeVisible();
+
+    // The Work's drawing is in the way, so the visitor goes round it: south and east, then north to the neighbour.
+    await walkFor(page, 500, "s", "d");
+    await walkUntilVisible(page, card(page, second), "d", "w");
+    await expect(card(page, third)).toBeHidden();
+    await expect(page.locator("dialog[open]")).toHaveCount(1);
+  });
+
+  test("Escape closes the card, which stays closed until the visitor walks away and back", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 1440, height: 1400 });
+    await page.goto("/exhibition");
+    await expect(currentRoom(page)).toHaveText(rooms.entrance);
+    await teleportTo(page, exhibitFront(third), content.mainWorks[0].room);
+    await expect(card(page, third)).toBeVisible();
+
+    await page.keyboard.press("Escape");
+    await expect(card(page, third)).toBeHidden();
+    // Still next to the panel, so the card does not open again.
+    await page.waitForTimeout(500);
+    await expect(card(page, third)).toBeHidden();
+
+    // Away round the drawing, and back to the panel.
+    await walkFor(page, 500, "s", "d");
+    await walkUntilVisible(page, card(page, third), "a", "w");
+  });
+
+  test("a click on a panel opens the card again after it was closed", async ({
+    page,
+  }) => {
+    await page.goto("/exhibition");
+    await standAtWork(page);
+    await panel(page, second).click();
+    await expect(card(page, second)).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(card(page, second)).toBeHidden();
+
+    await panel(page, second).click();
+    await expect(card(page, second)).toBeVisible();
+  });
+
+  test("teleporting away closes the card", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 1440, height: 1400 });
+    await page.goto("/exhibition");
+    await standAtWork(page);
+    await panel(page, second).click();
+    await expect(card(page, second)).toBeVisible();
+
+    // The floor of the Gallery to the east, which the card does not cover.
+    await clickPlan(page, { x: 1100, y: 420 });
+    await expect(card(page, second)).toBeHidden();
+    await expect(currentRoom(page)).toHaveText(harbor.room);
+  });
+
+  test("a visitor can skip ahead through a side door", async ({ page }) => {
+    await page.goto("/exhibition");
+    await standAtWork(page);
+    await walkUntilIn(page, rooms.subWorks, "d", "s");
+  });
+
+  test("a small door leads to the Machine Room, which opens its page", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.setViewportSize({ width: 1440, height: 1400 });
+    await page.goto("/exhibition");
+    await expect(currentRoom(page)).toHaveText(rooms.entrance);
+
+    // The floor of the Sub Works Gallery, in front of the small door in its west wall.
+    await teleportTo(page, { x: 420, y: 720 }, rooms.subWorks);
+    await walkUntilVisible(page, prompt(page, machine), "a");
+    await expect(currentRoom(page)).toHaveText(machine);
+
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(topicPath(machineRoom));
+    await page.goBack();
+    await expect(currentRoom(page)).toHaveText(machine);
+  });
+
+  test("each Main Work's Gallery has its own accent, in order", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 1400 });
+    await page.goto("/exhibition");
+    await expect(currentRoom(page)).toHaveText(rooms.entrance);
+    const plan = floorPlanOf(content);
+    // Along the route, a click at each step brings the visitor on, the camera following, until `room` is reached.
+    const walkRouteTo = async (room: string) => {
+      const points = plan.route;
+      const lengths = points.slice(1).map((p, i) => Math.hypot(p.x - points[i].x, p.y - points[i].y));
+      const total = lengths.reduce((sum, length) => sum + length, 0);
+      for (let step = 1; step <= 120; step++) {
+        if (!page.url().endsWith("/exhibition")) throw new Error(`left the plan at step ${step}: ${page.url()}`);
+        if ((await currentRoom(page).textContent({ timeout: 1_000 }).catch(() => "")) === room) return;
+        let along = (step / 120) * total;
+        let i = 0;
+        while (along > lengths[i] && i < lengths.length - 1) along -= lengths[i++];
+        const t = lengths[i] === 0 ? 0 : along / lengths[i];
+        const from = points[i];
+        const to = points[i + 1];
+        const at = { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t };
+        // A click on a drawing, or on the link of a Work's drawing, opens it, so such a point is passed over.
+        if (await onDrawing(page, at)) continue;
+        await clickPlan(page, at);
+        await page.waitForTimeout(150);
+      }
+      throw new Error(`the route did not reach ${room}`);
+    };
+    // The accents are the palette's blue, orange and lime, in the order of the Main Works.
+    const accents = [
+      "rgb(47, 91, 255)",
+      "rgb(255, 92, 53)",
+      "rgb(212, 255, 58)",
+    ];
+    for (const [i, work] of Array.from(content.mainWorks.entries())) {
+      const front = plan.workPlaces.find((place) => place.workId === work.id)!
+        .front;
+      await walkRouteTo(work.room);
+      await teleportTo(page, front, work.room);
+      await expect(prompt(page, work.title.ko)).toHaveCSS(
+        "background-color",
+        accents[i]
+      );
+    }
   });
 });
