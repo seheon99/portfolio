@@ -91,7 +91,7 @@ jobs:
   # Runs only for pushes or manual runs on main, once the build and the made-up exhibition's tests have passed, and
   # deploys the artifact that build tested. Every deployment shares the github-pages group with publish.yml, so one
   # runs at a time. GitHub keeps one pending job per group and cancels the older pending one; a running deployment
-  # is never cancelled (cancel-in-progress is false). Re-running an older run deploys its older commit on purpose.
+  # is never cancelled (cancel-in-progress is false).
   deploy:
     needs: [build, fixture]
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -100,14 +100,37 @@ jobs:
       group: github-pages
       cancel-in-progress: false
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
+      # A first attempt deploys only while main is still the commit it was run for, as publish.yml does, so an older
+      # run that finishes late does not put older content back. A re-run on purpose (attempt 2 or later) deploys its
+      # own commit, which is how a rollback is made.
+      - name: Check that main has not moved on
+        id: check
+        env:
+          ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          if [ "$ATTEMPT" != "1" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+            echo "re-run attempt $ATTEMPT deploys its own commit, $GITHUB_SHA"
+            exit 0
+          fi
+          current="$(git ls-remote "https://github.com/${GITHUB_REPOSITORY}.git" refs/heads/main | cut -f1)"
+          if [ "$current" = "$GITHUB_SHA" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "main is now $current, not $GITHUB_SHA: its own run deploys it"
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Deploy to GitHub Pages
         id: deployment
+        if: steps.check.outputs.deploy == 'true'
         uses: actions/deploy-pages@v5
         with:
           artifact_name: ${{ needs.build.outputs.artifact_name }}
