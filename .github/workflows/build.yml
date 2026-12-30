@@ -41,7 +41,10 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      # On main the build is a publishing build: PUBLISH=1 stops it while any content is still a sample.
       - name: Build static site
+        env:
+          PUBLISH: ${{ github.ref == 'refs/heads/main' && '1' || '0' }}
         run: pnpm run build
 
       - name: Install Chromium for browser tests
@@ -61,6 +64,33 @@ jobs:
         with:
           name: ${{ steps.artifact.outputs.name }}
           path: out
+
+  # The made-up exhibition in e2e/fixture-vault, built on its own, with the tests that need content of their own.
+  fixture:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v3
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Chromium for browser tests
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Run fixture tests
+        run: pnpm run test:fixture
 
   # Runs only for pushes or manual runs on main, and deploys the artifact that build just tested.
   deploy:

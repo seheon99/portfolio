@@ -1,0 +1,139 @@
+name: Publish
+
+# The vault sends `content_updated` when its main branch changes. This workflow takes the new content, builds it as a
+# publishing build, and runs the browser tests. Only when all of that passes does it move main and deploy. If any step
+# fails, main and the live site stay as they are.
+on:
+  repository_dispatch:
+    types: [content_updated]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One publishing run at a time, so two vault updates cannot move main in opposite orders.
+concurrency:
+  group: publish-content
+  cancel-in-progress: false
+
+jobs:
+  # Moves the vault submodule to its latest main and records the new pointer on a branch of its own.
+  sync:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    outputs:
+      changed: ${{ steps.pointer.outputs.changed }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          submodules: true
+
+      - name: Update the vault to its latest main
+        run: git submodule update --init --remote --checkout vault
+
+      - name: Record the new vault pointer on the sync branch
+        id: pointer
+        run: |
+          if git diff --quiet -- vault; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C automation/content-sync
+          git add vault
+          git commit -m "chore: update the vault to its latest content"
+          git push --force origin automation/content-sync
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+
+  # Builds the synced branch as a publishing build (PUBLISH=1, so samples stop it) and runs the browser tests.
+  validate:
+    needs: sync
+    if: needs.sync.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    outputs:
+      artifact_name: ${{ steps.artifact.outputs.name }}
+    steps:
+      - name: Checkout the synced branch
+        uses: actions/checkout@v4
+        with:
+          ref: automation/content-sync
+          submodules: true
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the publishing site
+        env:
+          PUBLISH: "1"
+        run: pnpm run build
+
+      - name: Install Chromium for browser tests
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Run browser tests
+        run: pnpm run test:e2e
+
+      - name: Name Pages artifact
+        id: artifact
+        run: echo "name=github-pages-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v5
+        with:
+          name: ${{ steps.artifact.outputs.name }}
+          path: out
+
+      # The fixture suite builds the made-up exhibition into out-fixture, so it runs after the artifact is saved.
+      - name: Run the fixture tests
+        run: pnpm run test:fixture
+
+  # Moves main to the validated commit. A fast-forward only: if main has moved on, this fails and main stays put.
+  merge:
+    needs: [sync, validate]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Fast-forward main to the validated branch
+        run: |
+          git fetch origin automation/content-sync
+          git merge --ff-only origin/automation/content-sync
+          git push origin HEAD:main
+
+  # Deploys the artifact that validate tested. A push made with GITHUB_TOKEN does not start other workflows,
+  # so the deploy runs here, after merge, rather than on the push to main.
+  deploy:
+    needs: [validate, merge]
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
+        with:
+          artifact_name: ${{ needs.validate.outputs.artifact_name }}
