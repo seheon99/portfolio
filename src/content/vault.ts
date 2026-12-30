@@ -22,7 +22,6 @@ import type { BilingualString } from "@/types";
  * It stops the build on the first file it cannot use, and the message names the file and the reason.
  */
 
-const VAULT = path.join(process.cwd(), "vault");
 const SCALES = ["1:1000", "1:200", "1:50", "1:5"];
 const ACCENTS: Accent[] = ["blue", "orange", "lime"];
 
@@ -55,8 +54,24 @@ export interface Content {
 let cached: Content | undefined;
 
 /** The content of the exhibition. Read once per build. */
+/**
+ * The content the build reads: the vault in `vault/`, or the folder named by `VAULT_DIR`.
+ * `PUBLISH=1` turns on the release check, which stops the build while any content is a sample.
+ */
 export function getContent(): Content {
-  return (cached ??= readContent());
+  cached ??= readContentFrom(
+    process.env.VAULT_DIR ?? path.join(process.cwd(), "vault"),
+    { release: process.env.PUBLISH === "1" }
+  );
+  return cached;
+}
+
+/** Reads a vault folder. It throws on the first file it cannot use, with the file and the reason. */
+export function readContentFrom(
+  root: string,
+  { release = false }: { release?: boolean } = {}
+): Content {
+  return readContent(root, release);
 }
 
 /** The Works in the order of the route: the Main Works, then the Sub Works. */
@@ -72,7 +87,7 @@ export const topicsOf = (content: Content): Topic[] => [
 ];
 
 function fail(file: string, reason: string): never {
-  throw new Error(`vault/${file}: ${reason}`);
+  throw new Error(`${file}: ${reason}`);
 }
 
 /** Reads the properties of a file, and names the file and the property when one is missing or wrong. */
@@ -122,8 +137,8 @@ class Fields {
   }
 }
 
-function readFile(file: string): { front: Fields; body: string } {
-  const full = path.join(VAULT, file);
+function readFile(root: string, file: string): { front: Fields; body: string } {
+  const full = path.join(root, file);
   if (!existsSync(full)) fail(file, "the file does not exist");
   const match = readFileSync(full, "utf8").match(
     /^---\n([\s\S]*?)\n---\n?([\s\S]*)$/
@@ -145,8 +160,8 @@ function readFile(file: string): { front: Fields; body: string } {
   return { front: new Fields(file, data), body: match[2] };
 }
 
-function loadDrawings(): Map<string, Drawing> {
-  const dir = path.join(VAULT, "drawings");
+function loadDrawings(root: string): Map<string, Drawing> {
+  const dir = path.join(root, "drawings");
   const drawings = new Map<string, Drawing>();
   for (const name of readdirSync(dir)) {
     if (!name.endsWith(".svg")) continue;
@@ -401,6 +416,7 @@ function readSection(file: string, heading: string, nodes: Node[]): Block {
 
 /** Reads a Work's file, or the Machine Room's. The file name is the address. */
 function readTopic(
+  root: string,
   id: string,
   drawings: Map<string, Drawing>
 ): { topic: Topic; front: Fields } {
@@ -410,12 +426,12 @@ function readTopic(
       "exhibition.md",
       `"${id}" cannot be a file name; use lower-case letters, digits and hyphens`
     );
-  if (!existsSync(path.join(VAULT, file)))
+  if (!existsSync(path.join(root, file)))
     fail(
       file,
       "the Work is listed in exhibition.md, but there is no file for it"
     );
-  const { front, body } = readFile(file);
+  const { front, body } = readFile(root, file);
   const title = { ko: front.text("title"), en: front.text("englishTitle") };
   const description = front.text("description");
   const isSample = front.flag("sample");
@@ -465,10 +481,10 @@ function linksUnder(nodes: Node[], heading: string): string[] {
   return ids;
 }
 
-function readContent(): Content {
-  const { front: e, body } = readFile("exhibition.md");
+function readContent(root: string, release: boolean): Content {
+  const { front: e, body } = readFile(root, "exhibition.md");
   const nodes = nodesOf(body);
-  const drawings = loadDrawings();
+  const drawings = loadDrawings(root);
 
   const mainIds = linksUnder(nodes, "Main Works");
   if (mainIds.length === 0)
@@ -501,14 +517,14 @@ function readContent(): Content {
     "exhibition.md",
     ...[...mainIds, ...subIds, ...machineIds].map((id) => `${id}.md`),
   ]);
-  for (const file of readdirSync(VAULT))
+  for (const file of readdirSync(root))
     if (file.endsWith(".md") && !listed.has(file))
       console.warn(
-        `vault/${file}: not listed in exhibition.md, so it is not built (draft)`
+        `${file}: not listed in exhibition.md, so it is not built (draft)`
       );
 
   const mainWorks = mainIds.map((id, i) => {
-    const { topic, front } = readTopic(id, drawings);
+    const { topic, front } = readTopic(root, id, drawings);
     return {
       ...topic,
       kind: "main" as const,
@@ -517,7 +533,7 @@ function readContent(): Content {
     };
   });
   const subWorks = subIds.map((id) => {
-    const { topic } = readTopic(id, drawings);
+    const { topic } = readTopic(root, id, drawings);
     // A Sub Work's gallery has no room for Exhibits, so the file must not hold any.
     if (topic.exhibits.length > 0)
       fail(
@@ -526,7 +542,17 @@ function readContent(): Content {
       );
     return { ...topic, kind: "sub" as const };
   });
-  const { topic: machineRoom } = readTopic(machineIds[0], drawings);
+  const { topic: machineRoom } = readTopic(root, machineIds[0], drawings);
+
+  if (release) {
+    // A published site shows only finished content: a sample must be cleared before `main` is built for publishing.
+    for (const topic of [...mainWorks, ...subWorks, machineRoom])
+      if (topic.isSample)
+        fail(
+          `${topic.id}.md`,
+          "it is marked `sample: true`, so the site cannot be published; finish the content and set `sample: false`"
+        );
+  }
 
   return {
     site: {
