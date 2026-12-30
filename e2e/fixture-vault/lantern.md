@@ -4,6 +4,10 @@ englishTitle: Lantern
 room: 등불 전시실
 description: 가상의 등불 작품을 설명하는 페이지
 summary: 가상의 등불 작품
+keyFigureValue: 7%
+keyFigureLines:
+  - 가상의 수치
+mainDrawing: sketch.svg
 sample: false
 ---
 

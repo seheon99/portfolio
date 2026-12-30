@@ -8,6 +8,7 @@ keyFigureValue: 12%
 keyFigureLines:
   - 가상의 수치
   - (테스트용 값)
+mainDrawing: sketch.svg
 sample: false
 ---
 

@@ -4,6 +4,10 @@ englishTitle: Orchard
 room: 과수원 전시실
 description: 가상의 과수원 작품을 설명하는 페이지
 summary: 가상의 과수원 작품
+keyFigureValue: 5%
+keyFigureLines:
+  - 가상의 수치
+mainDrawing: sketch.svg
 sample: false
 ---
 

@@ -1,14 +1,16 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { content, machineRoom, pages, pathOf, rooms } from "./support/content";
+import { content, machineRoom, pages, rooms } from "./support/content";
+import { currentRoom, teleportToExit } from "./support/page";
 import { worksOf } from "../src/content/vault";
+import { floorPlanOf } from "../src/entities/floor-plan";
+import { topicPath } from "../src/entities/work";
 
 /*
  * Runs only with FIXTURE=1, against the made-up exhibition in e2e/fixture-vault, which has other numbers of
  * Works and Exhibits than the real one, a Machine Room with Exhibits, and a key figure in the turning room.
  */
 
-const currentRoom = (page: Page) => page.getByRole("status");
 const list = (page: Page) =>
   page.getByRole("navigation", { name: "작품 목록" });
 const dialogs = (page: Page) => page.locator("dialog[open]");
@@ -74,7 +76,7 @@ test.describe("the made-up exhibition", () => {
     page,
   }) => {
     for (const work of content.subWorks) {
-      await page.goto(pathOf(work));
+      await page.goto(topicPath(work));
       await expect(page.getByRole("heading", { level: 1 })).toContainText(
         work.title.ko
       );
@@ -84,7 +86,7 @@ test.describe("the made-up exhibition", () => {
     );
   });
 
-  test("no card opens while the visitor stands along the route", async ({
+  test("the visitor moves along the route, through every Gallery in order, and no card opens", async ({
     page,
   }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
@@ -93,28 +95,80 @@ test.describe("the made-up exhibition", () => {
     await page.goto("/exhibition");
     await expect(currentRoom(page)).toHaveText(rooms.entrance);
 
-    const steps = 24;
-    for (let i = 0; i <= steps; i++) {
-      const at = await page.evaluate(
-        ([i, steps]) => {
-          const path = document.querySelector<SVGPathElement>(
-            'svg path[stroke-dasharray="2 10"]'
-          )!;
-          const point = path.getPointAtLength(
-            (path.getTotalLength() * i) / steps
-          );
-          const matrix = path.getScreenCTM()!;
-          return {
-            x: matrix.a * point.x + matrix.c * point.y + matrix.e,
-            y: matrix.b * point.x + matrix.d * point.y + matrix.f,
-          };
-        },
-        [i, steps] as const
-      );
+    // The Galleries in the order the route passes them: north to east, then south back to the way out.
+    const plan = floorPlanOf(content);
+    const roomNamed = (name: string) =>
+      plan.rooms.find((room) => room.name === name)!;
+    const mains = content.mainWorks.map((work) => roomNamed(work.room));
+    const north = mains
+      .filter((room) => room.y === 0)
+      .sort((p, q) => p.x - q.x);
+    const south = mains
+      .filter((room) => room.y !== 0)
+      .sort((p, q) => q.x - p.x);
+    const expected = [
+      rooms.entrance,
+      ...north.map((room) => room.name),
+      ...south.map((room) => room.name),
+      ...(content.subWorks.length ? [rooms.subWorks] : []),
+      rooms.exit,
+    ];
+
+    // Where the route passes the fraction `t` of its length, in the view as it is now (the camera moves).
+    const routeAt = (t: number) =>
+      page.evaluate((t) => {
+        const path = document.querySelector<SVGPathElement>(
+          'svg path[stroke-dasharray="2 10"]'
+        )!;
+        const point = path.getPointAtLength(path.getTotalLength() * t);
+        const matrix = path.getScreenCTM()!;
+        return {
+          x: matrix.a * point.x + matrix.c * point.y + matrix.e,
+          y: matrix.b * point.x + matrix.d * point.y + matrix.f,
+        };
+      }, t);
+
+    // A click on a drawing (or on the link of a Work's drawing) opens its card or Work, so a point under one is passed by the next point.
+    const clickableAt = async (t: number) => {
+      for (let k = 0; k < 20; k++) {
+        const at = await routeAt(Math.min(1, t + k * 0.002));
+        const onDrawing = await page.evaluate(
+          ([x, y]) =>
+            !!document.elementFromPoint(x, y)?.closest("[data-place], a"),
+          [at.x, at.y]
+        );
+        if (!onDrawing) return Math.min(1, t + k * 0.002);
+      }
+      throw new Error(`no point of the route free of drawings near ${t}`);
+    };
+
+    const seen: string[] = [];
+    const steps = 60;
+    // The route's last point is outside the Exit's opening, so the visitor leaves for the credits there; the
+    // route test below covers that. The walk stops just short of it.
+    for (let i = 0; i < steps; i++) {
+      const t = await clickableAt(i / steps);
+      const at = await routeAt(t);
       await page.mouse.click(at.x, at.y);
-      await page.waitForTimeout(150);
+
+      // The visitor really went there: its picture is where the route is now.
+      const visitor = page.getByRole("img", { name: "관람객" });
+      await expect
+        .poll(async () => {
+          const box = (await visitor.boundingBox())!;
+          const here = await routeAt(t);
+          return Math.hypot(
+            box.x + box.width / 2 - here.x,
+            box.y + box.height / 2 - here.y
+          );
+        })
+        .toBeLessThan(40);
+
+      const room = (await currentRoom(page).textContent())!;
+      if (seen.at(-1) !== room) seen.push(room);
       await expect(dialogs(page)).toHaveCount(0);
     }
+    expect(seen).toEqual(expected);
   });
 
   test("the route ends at the Exit, and the credits open through it", async ({
@@ -125,15 +179,8 @@ test.describe("the made-up exhibition", () => {
     await page.goto("/exhibition");
     await expect(currentRoom(page)).toHaveText(rooms.entrance);
 
-    // The Exit room is at the foot of the plan, so the view is made tall enough to reach its floor.
-    const name = page.getByText(rooms.exit, { exact: true });
-    const low = (await name.boundingBox())!;
-    await page.setViewportSize({ width: 1440, height: Math.ceil(low.y + 300) });
-    const label = (await name.boundingBox())!;
-
-    // A click on the floor of the Exit room, under its name, puts the visitor in the room.
-    await page.mouse.click(label.x + 30, label.y + 70);
-    await expect(currentRoom(page)).toHaveText(rooms.exit);
+    // The Exit room is at the foot of the plan, so the visitor is put in it by a click on its floor.
+    await teleportToExit(page, rooms.exit);
 
     // Walking west through the opening in the outer wall leads to the credits.
     await expect(async () => {

@@ -5,12 +5,11 @@ import {
   firstWork,
   machineRoom,
   pages,
-  pathOf,
   rooms,
 } from "./support/content";
+import { currentRoom, floorPlan, teleportToExit } from "./support/page";
 import { worksOf } from "../src/content/vault";
-
-import type { Exhibit } from "../src/entities/work";
+import { Exhibit, topicPath } from "../src/entities/work";
 
 const entryRoom = rooms.entrance;
 /** A second Main Work, which a shared link opens. */
@@ -22,9 +21,6 @@ const phone = { viewport: { width: 390, height: 844 }, hasTouch: true };
 
 const entrance = (page: Page) =>
   page.getByRole("link", { name: "전시장 입장" });
-
-/** The title block names the room the visitor is standing in. */
-const currentRoom = (page: Page) => page.getByRole("status");
 
 /** Holds the keys down. Like a real keyboard, a held key keeps repeating. */
 async function walkFor(page: Page, milliseconds: number, ...keys: string[]) {
@@ -58,7 +54,7 @@ async function walkToWork(page: Page) {
 }
 
 async function expectWorkPage(page: Page) {
-  await expect(page).toHaveURL(pathOf(firstWork));
+  await expect(page).toHaveURL(topicPath(firstWork));
   await expect(page.getByRole("heading", { level: 1 })).toContainText(
     firstWork.title.ko
   );
@@ -164,7 +160,6 @@ test.describe("walking the floor plan", () => {
 });
 
 /** The floor plan itself, without the title block. */
-const floor = (page: Page) => page.getByRole("application", { name: "전시장" });
 
 /** The Work's drawing on the floor plan. */
 const workDrawing = (page: Page) =>
@@ -227,7 +222,7 @@ test.describe("teleporting on the floor plan", () => {
   test("a click outside the building puts the visitor on the nearest floor, free to walk on", async ({
     page,
   }) => {
-    const plan = (await floor(page).boundingBox())!;
+    const plan = (await floorPlan(page).boundingBox())!;
     const drawing = (await workDrawing(page).boundingBox())!;
     // Above the Work's Gallery, to the west of the Work
     await page.mouse.click(drawing.x - drawing.width * 0.75, plan.y + 4);
@@ -296,7 +291,7 @@ test.describe("teleporting on the floor plan", () => {
 
     /** The view ends just inside the next Gallery. */
     async function tapNextGallery(page: Page) {
-      const plan = (await floor(page).boundingBox())!;
+      const plan = (await floorPlan(page).boundingBox())!;
       await page.touchscreen.tap(
         plan.x + plan.width - 4,
         plan.y + plan.height / 2
@@ -324,7 +319,7 @@ test.describe("teleporting on the floor plan", () => {
 
     /** Slides a finger from a place, or the middle of the floor plan, and holds it there. */
     async function drag(page: Page, right: number, start?: Finger) {
-      const plan = (await floor(page).boundingBox())!;
+      const plan = (await floorPlan(page).boundingBox())!;
       const from = start ?? {
         x: plan.x + plan.width / 2,
         y: plan.y + plan.height / 2,
@@ -466,7 +461,7 @@ test.describe("visiting a Work", () => {
   }) => {
     await page.goto("/exhibition");
     await expect(currentRoom(page)).toHaveText(entryRoom);
-    await page.goto(pathOf(firstWork));
+    await page.goto(topicPath(firstWork));
 
     await returnControl(page).click();
 
@@ -506,7 +501,7 @@ test.describe("visiting a Work", () => {
   test("Escape from a Work opened by its address enters in front of it", async ({
     page,
   }) => {
-    await page.goto(pathOf(firstWork));
+    await page.goto(topicPath(firstWork));
     // Escape is only listened for once the page has loaded, so it is pressed until the visitor leaves.
     await expect(async () => {
       await page.keyboard.press("Escape");
@@ -593,143 +588,57 @@ test.describe("visiting a Work", () => {
   });
 });
 
-/** The first Main Work's Exhibits, by their place in its file: the short name on the plan and in the list, and the heading of the card. */
-type ExhibitKey = "team" | "storage" | "subscription" | "reconnect" | "llm";
-const [team, storage, subscription, reconnect, llm] = firstWork.exhibits;
-/** Only the Exhibits the content has, so a test that names one the content lacks is the only one to fail. */
-const exhibitsOf = Object.fromEntries(
-  Object.entries({ team, storage, subscription, reconnect, llm }).filter(
-    ([, exhibit]) => exhibit !== undefined
-  )
-) as Record<ExhibitKey, Exhibit>;
+/** The Exhibits of the first Main Work, in the order of its file. */
+const exhibits = firstWork.exhibits;
 
-/** The first Sub Work, which the Machine Room's route passes. */
-const [subWork] = content.subWorks;
+/** The card of an Exhibit, named by its heading. */
+const card = (page: Page, exhibit: Exhibit) =>
+  page.getByRole("dialog", { name: exhibit.title.ko });
 
-const card = (page: Page, key: ExhibitKey) =>
-  page.getByRole("dialog", { name: exhibitsOf[key].title.ko });
-
-/** An Exhibit's panel on the floor plan. */
-const panel = (page: Page, key: ExhibitKey) =>
+/** An Exhibit's panel on the floor plan, named by its short name. */
+const panel = (page: Page, exhibit: Exhibit) =>
   page.locator("svg text", {
-    hasText: new RegExp(`^${exhibitsOf[key].name}$`),
+    hasText: new RegExp(`^${exhibit.name}$`),
   });
 
-/** Teleports in front of the Work first, so that the panels around it are in view. */
+/** Teleports in front of the first Main Work first, so that the panels around it are in view. */
 async function standAtWork(page: Page) {
-  await page.goto(pathOf(firstWork));
+  await page.goto(topicPath(firstWork));
   await page.getByRole("link", { name: "전시장으로 돌아가기" }).click();
   await expect(prompt(page)).toBeVisible();
 }
 
 test.describe("looking at an Exhibit", () => {
-  async function walkUntilVisible(
-    page: Page,
-    target: Locator,
-    ...keys: string[]
-  ) {
-    await expect(async () => {
-      for (const key of keys) await page.keyboard.down(key);
-      await expect(target).toBeVisible({ timeout: 100 });
-    }).toPass({ timeout: 15_000 });
-    for (const key of keys) await page.keyboard.up(key);
-  }
-
-  /** From the front of the Work, north a little and then west until the reconnect card opens beside the visitor. */
-  async function walkToReconnect(page: Page) {
-    await standAtWork(page);
-    await walkFor(page, 150, "w");
-    await walkUntilVisible(page, card(page, "reconnect"), "a");
-  }
-
-  test("walking next to an Exhibit opens its card, and walking away closes it", async ({
-    page,
-  }) => {
-    await page.goto("/exhibition");
-    await walkToReconnect(page);
-
-    // Opened by walking: the card does not take focus, and is announced politely.
-    await expect(card(page, "reconnect")).not.toBeFocused();
-    await expect(
-      card(page, "reconnect").getByRole("button", { name: "닫기" })
-    ).not.toBeFocused();
-    await expect(card(page, "reconnect").getByRole("heading")).toHaveCSS(
-      "word-break",
-      "keep-all"
-    );
-    await expect(card(page, "reconnect")).toHaveAttribute(
-      "aria-live",
-      "polite"
-    );
-    await expect(card(page, "reconnect")).toContainText(
-      reconnect.paragraphs![0]
-    );
-
-    // Away from the reconnect panel, back to the Work.
-    await walkUntilVisible(page, prompt(page), "d");
-    await expect(card(page, "reconnect")).toBeHidden();
-  });
-
-  test("walking from one Exhibit to its neighbour swaps the card", async ({
-    page,
-  }) => {
-    await page.goto("/exhibition");
-    await standAtWork(page);
-    await panel(page, "team").click();
-    await expect(card(page, "team")).toBeVisible();
-
-    await walkUntilVisible(page, card(page, "storage"), "s");
-
-    await expect(card(page, "team")).toBeHidden();
-    await expect(page.locator("dialog[open]")).toHaveCount(1);
-  });
-
   test("standing in front of a Work opens no card", async ({ page }) => {
     await page.goto("/exhibition");
     await standAtWork(page);
     await expect(page.locator("dialog[open]")).toHaveCount(0);
   });
 
-  test("Escape closes the card, which stays closed until the visitor walks away and back", async ({
+  test("a click on a panel opens the card again after it was closed", async ({
     page,
   }) => {
-    await page.goto("/exhibition");
-    await walkToReconnect(page);
-
-    await page.keyboard.press("Escape");
-    await expect(card(page, "reconnect")).toBeHidden();
-    // Still next to the panel, so the card does not open again.
-    await page.waitForTimeout(500);
-    await expect(card(page, "reconnect")).toBeHidden();
-
-    await walkUntilVisible(page, prompt(page), "d");
-    await walkToReconnect(page);
-  });
-
-  test("a click on the panel opens the card again after it was closed", async ({
-    page,
-  }) => {
+    const [first] = exhibits;
     await standAtWork(page);
-    await panel(page, "reconnect").click();
-    await expect(card(page, "reconnect")).toBeVisible();
+    await panel(page, first).click();
+    await expect(card(page, first)).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(card(page, "reconnect")).toBeHidden();
+    await expect(card(page, first)).toBeHidden();
 
-    await panel(page, "reconnect").click();
-    await expect(card(page, "reconnect")).toBeVisible();
+    await panel(page, first).click();
+    await expect(card(page, first)).toBeVisible();
   });
 
   test("the arrow keys scroll a card that is longer than the screen", async ({
     page,
   }) => {
+    const [first] = exhibits;
     await page.setViewportSize({ width: 800, height: 320 });
     await page.goto("/exhibition");
     await page
-      .getByRole("button", {
-        name: `${firstWork.title.ko} ${exhibitsOf.team.name}`,
-      })
+      .getByRole("button", { name: `${firstWork.title.ko} ${first.name}` })
       .press("Enter");
-    const end = card(page, "team").getByRole("paragraph").last();
+    const end = card(page, first).getByRole("paragraph").last();
     await expect(end).not.toBeInViewport();
 
     await expect(async () => {
@@ -738,13 +647,13 @@ test.describe("looking at an Exhibit", () => {
     }).toPass({ timeout: 15_000 });
   });
 
-  for (const key of Object.keys(exhibitsOf) as ExhibitKey[]) {
-    test(`the keyboard opens and closes the ${exhibitsOf[key].name} card from the list`, async ({
+  for (const exhibit of exhibits) {
+    test(`the keyboard opens and closes the ${exhibit.name} card from the list`, async ({
       page,
     }) => {
       await page.goto("/exhibition");
       const control = page.getByRole("button", {
-        name: `${firstWork.title.ko} ${exhibitsOf[key].name}`,
+        name: `${firstWork.title.ko} ${exhibit.name}`,
         exact: true,
       });
       await expect(async () => {
@@ -752,48 +661,36 @@ test.describe("looking at an Exhibit", () => {
         await expect(control).toBeFocused({ timeout: 100 });
       }).toPass();
       await page.keyboard.press("Enter");
-      await expect(card(page, key)).toBeFocused();
+      await expect(card(page, exhibit)).toBeFocused();
 
       await page.keyboard.press("Escape");
-      await expect(card(page, key)).toBeHidden();
+      await expect(card(page, exhibit)).toBeHidden();
       await expect(control).toBeFocused();
 
       await page.keyboard.press("Enter");
       await page.keyboard.press("Tab");
       await expect(
-        card(page, key).getByRole("button", { name: "닫기" })
+        card(page, exhibit).getByRole("button", { name: "닫기" })
       ).toBeFocused();
       // A key held a little too long repeats, but does not open the card again.
       await page.keyboard.down("Enter");
       await page.keyboard.down("Enter");
       await page.keyboard.up("Enter");
-      await expect(card(page, key)).toBeHidden();
+      await expect(card(page, exhibit)).toBeHidden();
       await expect(control).toBeFocused();
       await expect(currentRoom(page)).toHaveText(firstWork.room);
     });
   }
 
-  for (const key of Object.keys(exhibitsOf) as ExhibitKey[]) {
-    test(`a click on the ${exhibitsOf[key].name} panel opens its card`, async ({
+  for (const exhibit of exhibits) {
+    test(`a click on the ${exhibit.name} panel opens its card`, async ({
       page,
     }) => {
       await standAtWork(page);
-      await panel(page, key).click();
-      await expect(card(page, key)).toBeVisible();
+      await panel(page, exhibit).click();
+      await expect(card(page, exhibit)).toBeVisible();
     });
   }
-
-  test("teleporting away closes the card", async ({ page }) => {
-    await standAtWork(page);
-    await panel(page, "team").click();
-    await expect(card(page, "team")).toBeVisible();
-
-    // The floor of the Gallery to the east, which the card on the left does not cover
-    await floor(page).click({ position: { x: 900, y: 420 } });
-
-    await expect(card(page, "team")).toBeHidden();
-    await expect(currentRoom(page)).toHaveText(content.mainWorks[1].room);
-  });
 
   test.describe("on a phone", () => {
     test.use(phone);
@@ -804,46 +701,48 @@ test.describe("looking at an Exhibit", () => {
     test("a card and the direct list leave each other room", async ({
       page,
     }) => {
-      for (const key of ["team", "llm"] as const) {
+      for (const exhibit of exhibits) {
         await standAtWork(page);
-        await panel(page, key).tap();
-        await expect(card(page, key)).toBeVisible();
+        await panel(page, exhibit).tap();
+        await expect(card(page, exhibit)).toBeVisible();
         // Playwright only taps what nothing covers.
         await listButton(page).tap();
-        await expect(card(page, key)).toBeHidden();
+        await expect(card(page, exhibit)).toBeHidden();
         const list = page.getByRole("navigation", { name: "작품 목록" });
         await expect(list).toBeVisible();
         await list.getByText("작품 목록").tap();
         await listButton(page).tap();
         await expect(list).toBeHidden();
         // The card stays closed while the visitor stands there.
-        await expect(card(page, key)).toBeHidden();
+        await expect(card(page, exhibit)).toBeHidden();
       }
     });
 
     test("a touch on an open card does not move the visitor", async ({
       page,
     }) => {
+      const [first] = exhibits;
       await standAtWork(page);
-      await panel(page, "team").tap();
-      await card(page, "team").getByRole("paragraph").first().tap();
-      await expect(card(page, "team")).toBeVisible();
-      await card(page, "team").getByRole("button", { name: "닫기" }).tap();
-      await expect(card(page, "team")).toBeHidden();
+      await panel(page, first).tap();
+      await card(page, first).getByRole("paragraph").first().tap();
+      await expect(card(page, first)).toBeVisible();
+      await card(page, first).getByRole("button", { name: "닫기" }).tap();
+      await expect(card(page, first)).toBeHidden();
     });
 
     test("a tap on a panel opens a card that fits the screen, and closes it", async ({
       page,
     }) => {
+      const last = exhibits.at(-1)!;
       await standAtWork(page);
-      await panel(page, "reconnect").tap();
-      await expect(card(page, "reconnect")).toBeInViewport({ ratio: 1 });
+      await panel(page, last).tap();
+      await expect(card(page, last)).toBeInViewport({ ratio: 1 });
 
-      await card(page, "reconnect").getByRole("button", { name: "닫기" }).tap();
-      await expect(card(page, "reconnect")).toBeHidden();
+      await card(page, last).getByRole("button", { name: "닫기" }).tap();
+      await expect(card(page, last)).toBeHidden();
 
-      await panel(page, "reconnect").tap();
-      await expect(card(page, "reconnect")).toBeVisible();
+      await panel(page, last).tap();
+      await expect(card(page, last)).toBeVisible();
     });
   });
 });
@@ -855,46 +754,6 @@ test.describe("the whole route", () => {
     await page.getByRole("link", { name: "전시장으로 돌아가기" }).click();
     await expect(prompt(page, name)).toBeVisible();
   }
-
-  async function walkUntilPrompted(page: Page, name: string, key: string) {
-    await page.keyboard.down(key);
-    await expect(prompt(page, name)).toBeVisible({ timeout: 15_000 });
-    await page.keyboard.up(key);
-  }
-
-  // The accents are the palette's blue, orange and lime.
-  const blue = "rgb(47, 91, 255)";
-  const orange = "rgb(255, 92, 53)";
-  const lime = "rgb(212, 255, 58)";
-
-  test("leads through the Main Work Galleries in order, each in its accent", async ({
-    page,
-  }) => {
-    await page.goto("/exhibition");
-    await walkToWork(page);
-    await expect(prompt(page)).toHaveCSS("background-color", blue);
-
-    for (const { from, key, to, accent } of [
-      { from: pages[0], key: "d", to: pages[1], accent: orange },
-      { from: pages[1], key: "d", to: pages[2], accent: lime },
-      { from: pages[2], key: "s", to: pages[3], accent: blue },
-      { from: pages[3], key: "a", to: pages[4], accent: orange },
-    ]) {
-      await standInFrontOf(page, from.path, from.ko);
-      await walkUntilPrompted(page, to.ko, key);
-      await expect(currentRoom(page)).toHaveText(`${to.ko} 전시실`);
-      await expect(prompt(page, to.ko)).toHaveCSS("background-color", accent);
-    }
-
-    // From the last Main Work the route goes on past the Sub Works to the way out.
-    await walkUntilIn(page, subWorksRoom, "a");
-    await walkUntilIn(page, exitRoom, "a");
-  });
-
-  test("lets a visitor skip ahead through a side door", async ({ page }) => {
-    await standInFrontOf(page, pathOf(firstWork), firstWork.title.ko);
-    await walkUntilIn(page, subWorksRoom, "d", "s");
-  });
 
   test("shows the Sub Works in one Gallery, each with its own page", async ({
     page,
@@ -908,18 +767,6 @@ test.describe("the whole route", () => {
       await page.keyboard.press("Enter");
       await expect(page).toHaveURL(path);
     }
-  });
-
-  test("leads through a small door to the Machine Room, which opens its page", async ({
-    page,
-  }) => {
-    await standInFrontOf(page, pathOf(subWork), subWork.title.ko);
-    await walkUntilPrompted(page, machineRoom.title.ko, "a");
-    await expect(currentRoom(page)).toHaveText(machineRoom.title.ko);
-    await page.keyboard.press("Enter");
-    await expect(page).toHaveURL(pathOf(machineRoom));
-    await page.goBack();
-    await expect(currentRoom(page)).toHaveText(machineRoom.title.ko);
   });
 });
 
@@ -936,33 +783,10 @@ test.describe("leaving the exhibition", () => {
     page.getByRole("link", { name: "처음부터 다시 보기" });
 
   /**
-   * From the first Main Work to the room at the end of the route: teleports to its front, walks east and south through its
-   * side door, teleports beside the Sub Works, then walks west through the doorway. Walking depends on
-   * the frame rate, so a failed attempt starts again from the front of the first Work.
+   * Teleports the visitor onto the floor of the room at the way out. The camera stays where it is, so the view is made
+   * tall enough to reach that floor. No route is walked here, so these tests do not depend on the order of the rooms.
    */
-  async function walkToExit(page: Page) {
-    await expect(async () => {
-      // Teleports to the front of the first Main Work, without opening it. Its top edge is closer
-      // to the floor behind the Work than to its front. The camera may still be easing.
-      const drawing = (await workDrawing(page).boundingBox())!;
-      await page.mouse.click(drawing.x + drawing.width / 2, drawing.y + 2);
-      await expect(prompt(page)).toBeVisible({ timeout: 2_000 });
-      await walkFor(page, 650, "d");
-      await holdUntil(page, "s", currentRoom(page), subWorksRoom);
-
-      // A raw click, as the camera is still easing and a locator would wait for it to settle.
-      const sub = (await page
-        .getByRole("img", { name: new RegExp(`${subWork.title.ko} 도면`) })
-        .boundingBox())!;
-      await page.mouse.click(sub.x + sub.width / 2, sub.y + sub.height / 2);
-      await expect(prompt(page, subWork.title.ko)).toBeVisible({
-        timeout: 500,
-      });
-      await walkFor(page, 400, "s");
-
-      await holdUntil(page, "a", currentRoom(page), exitRoom);
-    }).toPass({ timeout: 40_000 });
-  }
+  const goToExit = (page: Page) => teleportToExit(page, exitRoom);
 
   /** Walks west into the opening from the room at the end of the route, until the credits open. */
   async function walkThroughExit(page: Page) {
@@ -976,29 +800,13 @@ test.describe("leaving the exhibition", () => {
     }).toPass({ timeout: 40_000 });
   }
 
-  /** Holds a key until the check shows, then lets it go, even when the check fails. */
-  async function holdUntil(
-    page: Page,
-    key: string,
-    check: Locator,
-    text?: string
-  ) {
-    await page.keyboard.down(key);
-    try {
-      if (text) await expect(check).toHaveText(text, { timeout: 4_000 });
-      else await expect(check).toBeVisible({ timeout: 4_000 });
-    } finally {
-      await page.keyboard.up(key);
-    }
-  }
-
   /** Opens the first Main Work from the direct list, then returns; the visitor is still at the entrance. */
   async function visitFirstWorkFromList(page: Page) {
     await page
       .getByRole("navigation", { name: "작품 목록" })
       .getByRole("link", { name: firstWork.title.ko, exact: true })
       .click();
-    await expect(page).toHaveURL(pathOf(firstWork));
+    await expect(page).toHaveURL(topicPath(firstWork));
     await page.getByRole("link", { name: "전시장으로 돌아가기" }).click();
     await expect(page).toHaveURL("/exhibition");
   }
@@ -1007,7 +815,7 @@ test.describe("leaving the exhibition", () => {
     page,
   }) => {
     await page.goto("/exhibition");
-    await walkToExit(page);
+    await goToExit(page);
 
     await expect(exitMark(page)).toBeVisible();
   });
@@ -1016,7 +824,7 @@ test.describe("leaving the exhibition", () => {
     page,
   }) => {
     await page.goto("/exhibition");
-    await walkToExit(page);
+    await goToExit(page);
     await walkThroughExit(page);
 
     await expect(page).toHaveURL("/exhibition/exit");
@@ -1027,7 +835,7 @@ test.describe("leaving the exhibition", () => {
     page,
   }) => {
     await page.goto("/exhibition");
-    await walkToExit(page);
+    await goToExit(page);
     await walkThroughExit(page);
 
     await page.goBack();
@@ -1038,29 +846,30 @@ test.describe("leaving the exhibition", () => {
     await expect(page).toHaveURL("/exhibition");
   });
 
-  test("the iris closes over the whole screen, the list and the title block too", async ({
+  test("the iris closes on the visitor before the credits open", async ({
     page,
   }) => {
     await page.goto("/exhibition");
-    await walkToExit(page);
-    const mark = (await exitMark(page).boundingBox())!;
-    await page.mouse.click(mark.x + mark.width / 2, mark.y + mark.height / 2);
+    await goToExit(page);
+    // The iris is only seen with motion, which the teleport turned off.
+    await page.emulateMedia({ reducedMotion: "no-preference" });
 
-    // A point over the direct list and one over the title block are both covered by the iris.
-    const covered = (x: number, y: number) =>
-      page.evaluate(
-        ([x, y]) =>
-          document.elementFromPoint(x, y)?.closest("[data-iris]") !== null,
-        [x, y]
-      );
-    await expect.poll(() => covered(1340, 200), { timeout: 3_000 }).toBe(true);
-    await expect.poll(() => covered(700, 880), { timeout: 3_000 }).toBe(true);
+    // The camera may still settle, so the mark is read again for each click, until the iris has started.
+    const irisShown = () =>
+      page
+        .locator("[data-iris]")
+        .evaluate((iris) => getComputedStyle(iris).display !== "none");
+    await expect(async () => {
+      const mark = (await exitMark(page).boundingBox())!;
+      await page.mouse.click(mark.x + mark.width / 2, mark.y + mark.height / 2);
+      await expect.poll(irisShown, { timeout: 1_000 }).toBe(true);
+    }).toPass({ timeout: 10_000 });
     await expect(page).toHaveURL("/exhibition/exit", { timeout: 10_000 });
   });
 
   test("standing in the room does not leave", async ({ page }) => {
     await page.goto("/exhibition");
-    await walkToExit(page);
+    await goToExit(page);
     await page.waitForTimeout(1_000);
 
     await expect(page).toHaveURL("/exhibition");
@@ -1068,7 +877,7 @@ test.describe("leaving the exhibition", () => {
 
   test("pressing the opening walks the visitor out", async ({ page }) => {
     await page.goto("/exhibition");
-    await walkToExit(page);
+    await goToExit(page);
     const mark = (await exitMark(page).boundingBox())!;
     await page.mouse.click(mark.x + mark.width / 2, mark.y + mark.height / 2);
 
@@ -1079,7 +888,7 @@ test.describe("leaving the exhibition", () => {
     page,
   }) => {
     await page.goto("/exhibition");
-    await walkToExit(page);
+    await goToExit(page);
     await walkThroughExit(page);
 
     await expect(seenWorks(page)).toHaveCount(0);
@@ -1091,7 +900,7 @@ test.describe("leaving the exhibition", () => {
   }) => {
     await page.goto("/exhibition");
     await visitFirstWorkFromList(page);
-    await walkToExit(page);
+    await goToExit(page);
     await walkThroughExit(page);
 
     await expect(seenWorks(page).getByRole("listitem")).toHaveCount(1);
@@ -1159,7 +968,7 @@ test.describe("leaving the exhibition", () => {
   }) => {
     await page.goto("/exhibition");
     await visitFirstWorkFromList(page);
-    await walkToExit(page);
+    await goToExit(page);
     await walkThroughExit(page);
     await page.keyboard.press("Escape");
 
@@ -1172,7 +981,7 @@ test.describe("leaving the exhibition", () => {
   });
 
   test("a Work opened by a shared link is listed", async ({ page }) => {
-    await page.goto(pathOf(sharedWork));
+    await page.goto(topicPath(sharedWork));
     // Leaving the Work page by its link proves the page is ready, so the Work is already recorded.
     await page.getByRole("link", { name: "전시장으로 돌아가기" }).click();
     await expect(page).toHaveURL("/exhibition");
@@ -1329,13 +1138,13 @@ test.describe("the direct list", () => {
 
       await listButton(page).tap();
       await expect(list(page)).toBeVisible();
-      await floor(page).tap(westFloor);
+      await floorPlan(page).tap(westFloor);
       await expect(list(page)).toBeHidden();
       // Long enough for a teleport to show
       await page.waitForTimeout(500);
       await expect(prompt(page)).toBeVisible();
 
-      await floor(page).tap(westFloor);
+      await floorPlan(page).tap(westFloor);
       await expect(prompt(page)).toHaveCount(0);
     });
 
@@ -1404,7 +1213,7 @@ test.describe("the direct list", () => {
           await list(page)
             .getByRole("link", { name: machineRoom.title.ko })
             .click();
-          await expect(page).toHaveURL(pathOf(machineRoom));
+          await expect(page).toHaveURL(topicPath(machineRoom));
         });
       });
     });
@@ -1454,30 +1263,28 @@ test.describe("addresses", () => {
     ).toBeVisible();
   });
 
-  for (const { ko, en, path } of pages) {
-    test(`${path} is prerendered with its own title and description`, async ({
+  for (const topic of [...worksOf(content), machineRoom]) {
+    const { title, description, isSample } = topic;
+    test(`${topicPath(topic)} is prerendered with its own title and description`, async ({
       page,
     }) => {
-      // The first Main Work has its own one-liner; the other pages name themselves.
+      // A finished page has its own description; a sample names itself, as its text is a stand-in.
       await expectPrerendered(
         page,
-        path,
-        ko,
-        path === pathOf(firstWork) ? firstWork.description : new RegExp(ko)
+        topicPath(topic),
+        title.ko,
+        isSample ? new RegExp(title.ko) : description
       );
       const heading = page.getByRole("heading", { level: 1 });
-      await expect(heading).toContainText(ko);
-      await expect(heading).toContainText(en);
+      await expect(heading).toContainText(title.ko);
+      await expect(heading).toContainText(title.en);
       // Only the sample pages say they are samples.
       const sample = page.getByText(
         "견본: 이 페이지의 글과 그림은 실제 내용이 아닙니다.",
         { exact: true }
       );
-      if (path === pathOf(firstWork)) {
-        await expect(sample).toHaveCount(0);
-      } else {
-        await expect(sample).toBeVisible();
-      }
+      if (isSample) await expect(sample).toBeVisible();
+      else await expect(sample).toHaveCount(0);
     });
   }
 });

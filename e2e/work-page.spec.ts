@@ -1,10 +1,9 @@
 import { expect, test } from "@playwright/test";
 
-import { content, pathOf } from "./support/content";
+import { content } from "./support/content";
+import { Block, DrawingScale, topicPath } from "../src/entities/work";
 
-import type { Block, DrawingScale } from "../src/entities/work";
-
-/** The heading the page gives a level of detail, such as `1:200 아키텍처 · 정보에서 판단까지`. */
+/** The heading the page gives a level of detail, such as `1:200 Scale name · subtitle`. */
 const scaleHeading = (scale: DrawingScale) =>
   `${scale.scale} ${scale.name}${scale.subtitle ? ` · ${scale.subtitle}` : ""}`;
 
@@ -36,14 +35,15 @@ test.describe("a Main Work's page", () => {
   for (const work of content.mainWorks) {
     test.describe(work.title.ko, () => {
       test.beforeEach(async ({ page }) => {
-        await page.goto(pathOf(work));
+        await page.goto(topicPath(work));
       });
 
       test("is marked as a sample only while its content is", async ({
         page,
       }) => {
-        const notice = page.getByText("견본", { exact: false });
-        if (work.isSample) await expect(notice.first()).toBeVisible();
+        // The notice is the site's own sentence, so the words of the content cannot match it.
+        const notice = page.getByText("견본: 이 페이지의 글과 그림은 실제 내용이 아닙니다.");
+        if (work.isSample) await expect(notice).toBeVisible();
         else await expect(notice).toHaveCount(0);
       });
 

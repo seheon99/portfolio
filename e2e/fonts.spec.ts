@@ -1,8 +1,7 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-import { firstWork, pathOf } from "./support/content";
-
-import type { Block } from "../src/entities/work";
+import { firstWork } from "./support/content";
+import { Block, topicPath } from "../src/entities/work";
 
 const firstSection = firstWork.body.find(
   (block): block is Extract<Block, { kind: "section" }> =>
@@ -62,7 +61,7 @@ test.describe("brand fonts", () => {
   });
 
   test("a Work's page is set with a font for each role", async ({ page }) => {
-    await page.goto(pathOf(firstWork));
+    await page.goto(topicPath(firstWork));
     await expectFonts(page, [
       {
         text: page.getByRole("heading", { level: 1 }),
@@ -93,7 +92,7 @@ test.describe("brand fonts", () => {
       notShown: ["quotation"],
     },
     {
-      path: pathOf(firstWork),
+      path: topicPath(firstWork),
       roles: ["body", "korean-display", "latin-display", "quotation"],
       notShown: ["mono"],
     },
@@ -136,7 +135,7 @@ test.describe("brand fonts", () => {
         await delivery;
         await route.continue();
       });
-      await page.goto(pathOf(firstWork), { waitUntil: "domcontentloaded" });
+      await page.goto(topicPath(firstWork), { waitUntil: "domcontentloaded" });
       const title = page.getByRole("heading", { level: 1 });
 
       // Playwright's own screenshots wait for fonts, so this asks the browser directly.

@@ -1,11 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { rooms , firstWork, pathOf } from "./support/content";
-
-
-/** The floor plan's own area. It sits at the top of its section, so it is at 0 once the section fills the view. */
-const floorPlan = (page: Page) =>
-  page.getByRole("application", { name: "전시장" });
+import { rooms, firstWork } from "./support/content";
+import { floorPlan } from "./support/page";
+import { topicPath } from "../src/entities/work";
 
 const scrollY = (page: Page) => page.evaluate(() => Math.round(window.scrollY));
 
@@ -105,7 +102,7 @@ test.describe("from the first screen into the floor plan", () => {
     await page
       .getByRole("link", { name: `${firstWork.title.ko} 보기` })
       .click();
-    await expect(page).toHaveURL(pathOf(firstWork));
+    await expect(page).toHaveURL(topicPath(firstWork));
 
     await page.goBack();
 
