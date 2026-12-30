@@ -61,6 +61,7 @@ Temporary Items
 # next.js
 /.next/
 /out/
+/out-fixture/
 
 # production
 /build

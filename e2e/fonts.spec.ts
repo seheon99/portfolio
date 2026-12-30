@@ -1,5 +1,14 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
+import { firstWork, pathOf } from "./support/content";
+
+import type { Block } from "../src/entities/work";
+
+const firstSection = firstWork.body.find(
+  (block): block is Extract<Block, { kind: "section" }> =>
+    block.kind === "section"
+)!;
+
 /** The fonts the browser really drew the text with, whatever the styles asked for. */
 async function drawnFonts(page: Page, text: Locator) {
   const devtools = await page.context().newCDPSession(page);
@@ -36,7 +45,9 @@ test.describe("brand fonts", () => {
     await expectFonts(page, [
       { text: page.getByRole("status"), fonts: ["Exhibition Body"] },
       {
-        text: page.locator("svg text", { hasText: /^스톡스푼$/ }),
+        text: page.locator("svg text", {
+          hasText: new RegExp(`^${firstWork.title.ko}$`),
+        }),
         fonts: ["Exhibition Korean Display"],
       },
       {
@@ -51,20 +62,21 @@ test.describe("brand fonts", () => {
   });
 
   test("a Work's page is set with a font for each role", async ({ page }) => {
-    await page.goto("/works/stockspoon");
+    await page.goto(pathOf(firstWork));
     await expectFonts(page, [
       {
         text: page.getByRole("heading", { level: 1 }),
         fonts: ["Exhibition Korean Display", "Exhibition Latin Display"],
       },
       {
-        text: page.getByRole("heading", { name: "문제", exact: true }),
+        text: page.getByRole("heading", {
+          name: firstSection.heading,
+          exact: true,
+        }),
         fonts: ["Exhibition Korean Display"],
       },
       {
-        text: page.getByText("투자가 처음이면 돈을 잃을까 두렵습니다.", {
-          exact: false,
-        }),
+        text: page.getByText(firstSection.paragraphs[0], { exact: false }),
         fonts: ["Exhibition Body"],
       },
       {
@@ -81,7 +93,7 @@ test.describe("brand fonts", () => {
       notShown: ["quotation"],
     },
     {
-      path: "/works/stockspoon",
+      path: pathOf(firstWork),
       roles: ["body", "korean-display", "latin-display", "quotation"],
       notShown: ["mono"],
     },
@@ -124,7 +136,7 @@ test.describe("brand fonts", () => {
         await delivery;
         await route.continue();
       });
-      await page.goto("/works/stockspoon", { waitUntil: "domcontentloaded" });
+      await page.goto(pathOf(firstWork), { waitUntil: "domcontentloaded" });
       const title = page.getByRole("heading", { level: 1 });
 
       // Playwright's own screenshots wait for fonts, so this asks the browser directly.

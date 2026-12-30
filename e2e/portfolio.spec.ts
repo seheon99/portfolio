@@ -1,5 +1,8 @@
 import { expect, test } from "@playwright/test";
 
+import { content } from "./support/content";
+import { worksOf } from "../src/content/vault";
+
 // The artworks' own font files, grouped by the artwork that loads them.
 const artworkFonts = [
   { effect: "organic", fonts: ["cormorant-garamond-light-seheon.woff2"] },
@@ -30,7 +33,10 @@ test.describe("static portfolio", () => {
 
     await expect(page.getByRole("tab")).toHaveCount(7);
     await expect(page.getByText(/Scroll down/)).toHaveCount(0);
-    await expect(page.getByRole("button", { name: /핑퐁/ })).toHaveCount(0);
+    for (const work of worksOf(content))
+      await expect(
+        page.getByRole("button", { name: work.title.ko, exact: true })
+      ).toHaveCount(0);
     await expect(page.getByRole("img", { name: /^image of / })).toHaveCount(0);
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });

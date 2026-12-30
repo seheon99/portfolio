@@ -7,7 +7,9 @@
     "dev": "next dev",
     "build": "next build",
     "lint": "eslint --ext .js,.jsx,.ts,.tsx src",
-    "test:e2e": "playwright test"
+    "build:fixture": "VAULT_DIR=e2e/fixture-vault next build && rm -rf out-fixture && mv out out-fixture",
+    "test:e2e": "playwright test",
+    "test:fixture": "pnpm run build:fixture && FIXTURE=1 playwright test"
   },
   "dependencies": {
     "@headlessui/react": "^2.2.9",

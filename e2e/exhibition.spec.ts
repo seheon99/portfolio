@@ -1,19 +1,22 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
-/** Every page of the exhibition, in the order of the direct list. */
-const pages = [
-  { ko: "스톡스푼", en: "StockSpoon", path: "/works/stockspoon" },
-  { ko: "줍줍", en: "JoobJoob", path: "/works/joobjoob" },
-  { ko: "언제나가", en: "Time to go", path: "/works/time-to-go" },
-  { ko: "심장", en: "Simjang", path: "/works/simjang" },
-  { ko: "Todok", en: "Todok", path: "/works/todok" },
-  { ko: "DUSK", en: "DUSK", path: "/works/dusk" },
-  { ko: "핑퐁", en: "Ping Pong", path: "/works/ping-pong" },
-  { ko: "분리수거 박사님", en: "Dr. Trash", path: "/works/dr-trash" },
-  { ko: "기프트허브", en: "GiftHub", path: "/works/gifthub" },
-  { ko: "핏", en: "F-IT", path: "/works/f-it" },
-  { ko: "기계실", en: "Machine Room", path: "/machine-room" },
-];
+import {
+  content,
+  firstWork,
+  machineRoom,
+  pages,
+  pathOf,
+  rooms,
+} from "./support/content";
+import { worksOf } from "../src/content/vault";
+
+import type { Exhibit } from "../src/entities/work";
+
+const entryRoom = rooms.entrance;
+/** A second Main Work, which a shared link opens. */
+const sharedWork = content.mainWorks[1];
+const subWorksRoom = rooms.subWorks;
+const exitRoom = rooms.exit;
 
 const phone = { viewport: { width: 390, height: 844 }, hasTouch: true };
 
@@ -42,7 +45,7 @@ async function walkUntilIn(page: Page, room: string, ...keys: string[]) {
 }
 
 /** The invitation that appears near a Work. */
-const prompt = (page: Page, name = "스톡스푼") =>
+const prompt = (page: Page, name = firstWork.title.ko) =>
   page.getByRole("link", { name: `${name} 보기` });
 
 /** The entrance, the doorway and the front of the Work are in one line. */
@@ -55,9 +58,9 @@ async function walkToWork(page: Page) {
 }
 
 async function expectWorkPage(page: Page) {
-  await expect(page).toHaveURL("/works/stockspoon");
+  await expect(page).toHaveURL(pathOf(firstWork));
   await expect(page.getByRole("heading", { level: 1 })).toContainText(
-    "스톡스푼"
+    firstWork.title.ko
   );
 }
 
@@ -81,7 +84,7 @@ test.describe("entering the exhibition", () => {
         )
       )
       .toBe(0);
-    await expect(currentRoom(page)).toHaveText("입구");
+    await expect(currentRoom(page)).toHaveText(entryRoom);
   }
 
   test("by click", async ({ page }) => {
@@ -108,7 +111,7 @@ test.describe("entering the exhibition", () => {
 test.describe("walking the floor plan", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/exhibition");
-    await expect(currentRoom(page)).toHaveText("입구");
+    await expect(currentRoom(page)).toHaveText(entryRoom);
   });
 
   for (const { name, east, south, west, north } of [
@@ -127,17 +130,17 @@ test.describe("walking the floor plan", () => {
       // North of the doorway, the wall between the rooms is in the way.
       await walkFor(page, 1500, north);
       await walkFor(page, 2500, east);
-      await expect(currentRoom(page)).toHaveText("입구");
+      await expect(currentRoom(page)).toHaveText(entryRoom);
 
       // Sliding south along that wall leads to the doorway.
-      await walkUntilIn(page, "스톡스푼 전시실", east, south);
+      await walkUntilIn(page, firstWork.room, east, south);
 
       // Once clear of the doorway and south of it, the same wall is in the way back.
       await walkFor(page, 800, east);
       await walkFor(page, 1500, south);
       await walkFor(page, 2500, west);
-      await expect(currentRoom(page)).toHaveText("스톡스푼 전시실");
-      await walkUntilIn(page, "입구", west, north);
+      await expect(currentRoom(page)).toHaveText(firstWork.room);
+      await walkUntilIn(page, entryRoom, west, north);
     });
   }
 
@@ -153,7 +156,7 @@ test.describe("walking the floor plan", () => {
         key: "ㅇ",
         text: "ㅇ",
       });
-      await expect(currentRoom(page)).toHaveText("스톡스푼 전시실", {
+      await expect(currentRoom(page)).toHaveText(firstWork.room, {
         timeout: 100,
       });
     }).toPass({ timeout: 15_000 });
@@ -164,12 +167,13 @@ test.describe("walking the floor plan", () => {
 const floor = (page: Page) => page.getByRole("application", { name: "전시장" });
 
 /** The Work's drawing on the floor plan. */
-const workDrawing = (page: Page) => page.getByRole("img", { name: /스톡스푼/ });
+const workDrawing = (page: Page) =>
+  page.getByRole("img", { name: new RegExp(firstWork.title.ko) });
 
 test.describe("teleporting on the floor plan", () => {
   test.beforeEach(async ({ page }) => {
     await page.goto("/exhibition");
-    await expect(currentRoom(page)).toHaveText("입구");
+    await expect(currentRoom(page)).toHaveText(entryRoom);
     // Until the scripts run, the view holds the whole plan, and places move when it goes in.
     await expect
       .poll(async () => (await workDrawing(page).boundingBox())!.width)
@@ -188,7 +192,7 @@ test.describe("teleporting on the floor plan", () => {
   test("a click on the floor puts the visitor there", async ({ page }) => {
     await clickGalleryFloor(page);
 
-    await expect(currentRoom(page)).toHaveText("스톡스푼 전시실");
+    await expect(currentRoom(page)).toHaveText(firstWork.room);
     await expect(prompt(page)).toHaveCount(0);
   });
 
@@ -200,7 +204,7 @@ test.describe("teleporting on the floor plan", () => {
       drawing.x + drawing.width / 2,
       drawing.y - drawing.height * 0.82
     );
-    await expect(currentRoom(page)).toHaveText("스톡스푼 전시실");
+    await expect(currentRoom(page)).toHaveText(firstWork.room);
     await expect(prompt(page)).toBeVisible();
 
     await walkFor(page, 1500, "d");
@@ -217,7 +221,7 @@ test.describe("teleporting on the floor plan", () => {
     await page.mouse.down();
     await page.mouse.move(at.x, at.y, { steps: 3 });
     await page.mouse.up();
-    await expect(currentRoom(page)).toHaveText("스톡스푼 전시실");
+    await expect(currentRoom(page)).toHaveText(firstWork.room);
   });
 
   test("a click outside the building puts the visitor on the nearest floor, free to walk on", async ({
@@ -227,7 +231,7 @@ test.describe("teleporting on the floor plan", () => {
     const drawing = (await workDrawing(page).boundingBox())!;
     // Above the Work's Gallery, to the west of the Work
     await page.mouse.click(drawing.x - drawing.width * 0.75, plan.y + 4);
-    await expect(currentRoom(page)).toHaveText("스톡스푼 전시실");
+    await expect(currentRoom(page)).toHaveText(firstWork.room);
     await expect(prompt(page)).toHaveCount(0);
 
     // The Work is straight ahead from there.
@@ -252,7 +256,7 @@ test.describe("teleporting on the floor plan", () => {
         return seen.size;
       });
     await clickGalleryFloor(page);
-    await expect(currentRoom(page)).toHaveText("스톡스푼 전시실");
+    await expect(currentRoom(page)).toHaveText(firstWork.room);
     return sizes;
   }
 
@@ -274,7 +278,7 @@ test.describe("teleporting on the floor plan", () => {
     // Its top edge is closer to the floor behind the Work than to its front.
     await page.mouse.click(drawing.x + drawing.width / 2, drawing.y + 2);
 
-    await expect(currentRoom(page)).toHaveText("스톡스푼 전시실");
+    await expect(currentRoom(page)).toHaveText(firstWork.room);
     await expect(prompt(page)).toBeVisible();
     // In front of the Work, the prompt is below its drawing.
     await expect(async () => {
@@ -303,7 +307,7 @@ test.describe("teleporting on the floor plan", () => {
       page,
     }) => {
       await tapNextGallery(page);
-      await expect(currentRoom(page)).toHaveText("스톡스푼 전시실");
+      await expect(currentRoom(page)).toHaveText(firstWork.room);
       await expect(prompt(page)).toHaveCount(0);
 
       // The view follows the visitor, which brings the Work's near side into sight.
@@ -356,7 +360,7 @@ test.describe("teleporting on the floor plan", () => {
       await expect(prompt(page)).toBeVisible();
 
       const left = await drag(page, -80);
-      await expect(currentRoom(page)).toHaveText("입구");
+      await expect(currentRoom(page)).toHaveText(entryRoom);
       await left.lift();
     });
 
@@ -369,7 +373,7 @@ test.describe("teleporting on the floor plan", () => {
         x: invitation.x + invitation.width / 2,
         y: invitation.y + invitation.height / 2,
       });
-      await expect(currentRoom(page)).toHaveText("입구");
+      await expect(currentRoom(page)).toHaveText(entryRoom);
       await left.lift();
       await expect(page).toHaveURL("/exhibition");
     });
@@ -452,7 +456,7 @@ test.describe("visiting a Work", () => {
       await goBack(page);
 
       await expect(page).toHaveURL("/exhibition");
-      await expect(currentRoom(page)).toHaveText("스톡스푼 전시실");
+      await expect(currentRoom(page)).toHaveText(firstWork.room);
       await expect(prompt(page)).toBeVisible();
     });
   }
@@ -461,13 +465,13 @@ test.describe("visiting a Work", () => {
     page,
   }) => {
     await page.goto("/exhibition");
-    await expect(currentRoom(page)).toHaveText("입구");
-    await page.goto("/works/stockspoon");
+    await expect(currentRoom(page)).toHaveText(entryRoom);
+    await page.goto(pathOf(firstWork));
 
     await returnControl(page).click();
 
     await expect(page).toHaveURL("/exhibition");
-    await expect(currentRoom(page)).toHaveText("스톡스푼 전시실");
+    await expect(currentRoom(page)).toHaveText(firstWork.room);
     await expect(prompt(page)).toBeVisible();
   });
 
@@ -495,14 +499,14 @@ test.describe("visiting a Work", () => {
     await page.keyboard.press("Escape");
 
     await expect(page).toHaveURL("/exhibition");
-    await expect(currentRoom(page)).toHaveText("스톡스푼 전시실");
+    await expect(currentRoom(page)).toHaveText(firstWork.room);
     await expect(prompt(page)).toBeVisible();
   });
 
   test("Escape from a Work opened by its address enters in front of it", async ({
     page,
   }) => {
-    await page.goto("/works/stockspoon");
+    await page.goto(pathOf(firstWork));
     // Escape is only listened for once the page has loaded, so it is pressed until the visitor leaves.
     await expect(async () => {
       await page.keyboard.press("Escape");
@@ -510,7 +514,7 @@ test.describe("visiting a Work", () => {
     }).toPass({ timeout: 15_000 });
 
     await expect(page).toHaveURL("/exhibition");
-    await expect(currentRoom(page)).toHaveText("스톡스푼 전시실");
+    await expect(currentRoom(page)).toHaveText(firstWork.room);
     await expect(prompt(page)).toBeVisible();
   });
 
@@ -523,7 +527,7 @@ test.describe("visiting a Work", () => {
     await page.keyboard.press("Escape");
 
     await expect(page).toHaveURL("/exhibition");
-    await expect(currentRoom(page)).toHaveText("스톡스푼 전시실");
+    await expect(currentRoom(page)).toHaveText(firstWork.room);
     await expect(prompt(page)).toBeVisible();
     await expect(page.getByRole("dialog")).toHaveCount(0);
   });
@@ -589,18 +593,21 @@ test.describe("visiting a Work", () => {
   });
 });
 
-/** The five Exhibits of 스톡스푼: the short name on the plan and in the list, and a word from the card's title. */
-const exhibitsOf = {
-  team: { name: "팀·역할·기술", card: "팀, 역할, 기술" },
-  storage: { name: "시세 저장", card: "400번의 저장을 2번으로" },
-  subscription: { name: "구독 연결", card: "서비스 흐름에 맞춘 구독 연결" },
-  reconnect: { name: "연결 교체", card: "12시간마다 끊기던 시세 연결" },
-  llm: { name: "LLM과 코드", card: "추론은 LLM, 계산은 코드" },
-} as const;
-type ExhibitKey = keyof typeof exhibitsOf;
+/** The first Main Work's Exhibits, by their place in its file: the short name on the plan and in the list, and the heading of the card. */
+type ExhibitKey = "team" | "storage" | "subscription" | "reconnect" | "llm";
+const [team, storage, subscription, reconnect, llm] = firstWork.exhibits;
+/** Only the Exhibits the content has, so a test that names one the content lacks is the only one to fail. */
+const exhibitsOf = Object.fromEntries(
+  Object.entries({ team, storage, subscription, reconnect, llm }).filter(
+    ([, exhibit]) => exhibit !== undefined
+  )
+) as Record<ExhibitKey, Exhibit>;
+
+/** The first Sub Work, which the Machine Room's route passes. */
+const [subWork] = content.subWorks;
 
 const card = (page: Page, key: ExhibitKey) =>
-  page.getByRole("dialog", { name: exhibitsOf[key].card });
+  page.getByRole("dialog", { name: exhibitsOf[key].title.ko });
 
 /** An Exhibit's panel on the floor plan. */
 const panel = (page: Page, key: ExhibitKey) =>
@@ -610,7 +617,7 @@ const panel = (page: Page, key: ExhibitKey) =>
 
 /** Teleports in front of the Work first, so that the panels around it are in view. */
 async function standAtWork(page: Page) {
-  await page.goto("/works/stockspoon");
+  await page.goto(pathOf(firstWork));
   await page.getByRole("link", { name: "전시장으로 돌아가기" }).click();
   await expect(prompt(page)).toBeVisible();
 }
@@ -655,7 +662,7 @@ test.describe("looking at an Exhibit", () => {
       "polite"
     );
     await expect(card(page, "reconnect")).toContainText(
-      "부하 시험에서 시세 전달 177건이"
+      reconnect.paragraphs![0]
     );
 
     // Away from the reconnect panel, back to the Work.
@@ -718,7 +725,9 @@ test.describe("looking at an Exhibit", () => {
     await page.setViewportSize({ width: 800, height: 320 });
     await page.goto("/exhibition");
     await page
-      .getByRole("button", { name: "스톡스푼 팀·역할·기술" })
+      .getByRole("button", {
+        name: `${firstWork.title.ko} ${exhibitsOf.team.name}`,
+      })
       .press("Enter");
     const end = card(page, "team").getByRole("paragraph").last();
     await expect(end).not.toBeInViewport();
@@ -735,7 +744,7 @@ test.describe("looking at an Exhibit", () => {
     }) => {
       await page.goto("/exhibition");
       const control = page.getByRole("button", {
-        name: `스톡스푼 ${exhibitsOf[key].name}`,
+        name: `${firstWork.title.ko} ${exhibitsOf[key].name}`,
         exact: true,
       });
       await expect(async () => {
@@ -760,7 +769,7 @@ test.describe("looking at an Exhibit", () => {
       await page.keyboard.up("Enter");
       await expect(card(page, key)).toBeHidden();
       await expect(control).toBeFocused();
-      await expect(currentRoom(page)).toHaveText("스톡스푼 전시실");
+      await expect(currentRoom(page)).toHaveText(firstWork.room);
     });
   }
 
@@ -783,7 +792,7 @@ test.describe("looking at an Exhibit", () => {
     await floor(page).click({ position: { x: 900, y: 420 } });
 
     await expect(card(page, "team")).toBeHidden();
-    await expect(currentRoom(page)).toHaveText("줍줍 전시실");
+    await expect(currentRoom(page)).toHaveText(content.mainWorks[1].room);
   });
 
   test.describe("on a phone", () => {
@@ -817,7 +826,7 @@ test.describe("looking at an Exhibit", () => {
     }) => {
       await standAtWork(page);
       await panel(page, "team").tap();
-      await card(page, "team").getByText("6명이", { exact: false }).tap();
+      await card(page, "team").getByRole("paragraph").first().tap();
       await expect(card(page, "team")).toBeVisible();
       await card(page, "team").getByRole("button", { name: "닫기" }).tap();
       await expect(card(page, "team")).toBeHidden();
@@ -878,21 +887,24 @@ test.describe("the whole route", () => {
     }
 
     // From the last Main Work the route goes on past the Sub Works to the way out.
-    await walkUntilIn(page, "그 외 작품 전시실", "a");
-    await walkUntilIn(page, "나가는 길", "a");
+    await walkUntilIn(page, subWorksRoom, "a");
+    await walkUntilIn(page, exitRoom, "a");
   });
 
   test("lets a visitor skip ahead through a side door", async ({ page }) => {
-    await standInFrontOf(page, "/works/stockspoon", "스톡스푼");
-    await walkUntilIn(page, "그 외 작품 전시실", "d", "s");
+    await standInFrontOf(page, pathOf(firstWork), firstWork.title.ko);
+    await walkUntilIn(page, subWorksRoom, "d", "s");
   });
 
   test("shows the Sub Works in one Gallery, each with its own page", async ({
     page,
   }) => {
-    for (const { ko, path } of pages.slice(5, 10)) {
+    for (const { ko, path } of pages.slice(
+      content.mainWorks.length,
+      content.mainWorks.length + content.subWorks.length
+    )) {
       await standInFrontOf(page, path, ko);
-      await expect(currentRoom(page)).toHaveText("그 외 작품 전시실");
+      await expect(currentRoom(page)).toHaveText(subWorksRoom);
       await page.keyboard.press("Enter");
       await expect(page).toHaveURL(path);
     }
@@ -901,18 +913,18 @@ test.describe("the whole route", () => {
   test("leads through a small door to the Machine Room, which opens its page", async ({
     page,
   }) => {
-    await standInFrontOf(page, "/works/dusk", "DUSK");
-    await walkUntilPrompted(page, "기계실", "a");
-    await expect(currentRoom(page)).toHaveText("기계실");
+    await standInFrontOf(page, pathOf(subWork), subWork.title.ko);
+    await walkUntilPrompted(page, machineRoom.title.ko, "a");
+    await expect(currentRoom(page)).toHaveText(machineRoom.title.ko);
     await page.keyboard.press("Enter");
-    await expect(page).toHaveURL("/machine-room");
+    await expect(page).toHaveURL(pathOf(machineRoom));
     await page.goBack();
-    await expect(currentRoom(page)).toHaveText("기계실");
+    await expect(currentRoom(page)).toHaveText(machineRoom.title.ko);
   });
 });
 
 test.describe("leaving the exhibition", () => {
-  const farewell = "더 좋은 작품으로 찾아뵙겠습니다. 감사합니다.";
+  const farewell = content.exit.farewell;
   const farewellHeading = (page: Page) =>
     page.getByRole("heading", { level: 1, name: farewell });
   const exitMark = (page: Page) => page.getByRole("img", { name: "출구" });
@@ -936,17 +948,19 @@ test.describe("leaving the exhibition", () => {
       await page.mouse.click(drawing.x + drawing.width / 2, drawing.y + 2);
       await expect(prompt(page)).toBeVisible({ timeout: 2_000 });
       await walkFor(page, 650, "d");
-      await holdUntil(page, "s", currentRoom(page), "그 외 작품 전시실");
+      await holdUntil(page, "s", currentRoom(page), subWorksRoom);
 
       // A raw click, as the camera is still easing and a locator would wait for it to settle.
-      const dusk = (await page
-        .getByRole("img", { name: /DUSK 도면/ })
+      const sub = (await page
+        .getByRole("img", { name: new RegExp(`${subWork.title.ko} 도면`) })
         .boundingBox())!;
-      await page.mouse.click(dusk.x + dusk.width / 2, dusk.y + dusk.height / 2);
-      await expect(prompt(page, "DUSK")).toBeVisible({ timeout: 500 });
+      await page.mouse.click(sub.x + sub.width / 2, sub.y + sub.height / 2);
+      await expect(prompt(page, subWork.title.ko)).toBeVisible({
+        timeout: 500,
+      });
       await walkFor(page, 400, "s");
 
-      await holdUntil(page, "a", currentRoom(page), "나가는 길");
+      await holdUntil(page, "a", currentRoom(page), exitRoom);
     }).toPass({ timeout: 40_000 });
   }
 
@@ -982,9 +996,9 @@ test.describe("leaving the exhibition", () => {
   async function visitFirstWorkFromList(page: Page) {
     await page
       .getByRole("navigation", { name: "작품 목록" })
-      .getByRole("link", { name: "스톡스푼", exact: true })
+      .getByRole("link", { name: firstWork.title.ko, exact: true })
       .click();
-    await expect(page).toHaveURL("/works/stockspoon");
+    await expect(page).toHaveURL(pathOf(firstWork));
     await page.getByRole("link", { name: "전시장으로 돌아가기" }).click();
     await expect(page).toHaveURL("/exhibition");
   }
@@ -1019,7 +1033,7 @@ test.describe("leaving the exhibition", () => {
     await page.goBack();
 
     await expect(page).toHaveURL("/exhibition");
-    await expect(currentRoom(page)).toHaveText("나가는 길");
+    await expect(currentRoom(page)).toHaveText(exitRoom);
     await page.waitForTimeout(1_000);
     await expect(page).toHaveURL("/exhibition");
   });
@@ -1082,19 +1096,12 @@ test.describe("leaving the exhibition", () => {
 
     await expect(seenWorks(page).getByRole("listitem")).toHaveCount(1);
     await expect(
-      seenWorks(page).getByRole("link", { name: "스톡스푼" })
+      seenWorks(page).getByRole("link", { name: firstWork.title.ko })
     ).toBeAttached();
-    await expect(page.getByRole("link", { name: "GitHub" })).toHaveAttribute(
-      "href",
-      "https://github.com/seheon99"
-    );
-    await expect(page.getByRole("link", { name: "블로그" })).toHaveAttribute(
-      "href",
-      "https://blog.seheon.kr"
-    );
-    await expect(
-      page.getByRole("link", { name: "seheonyu99@gmail.com" })
-    ).toHaveAttribute("href", "mailto:seheonyu99@gmail.com");
+    for (const { label, href } of content.exit.contacts)
+      await expect(
+        page.getByRole("link", { name: label, exact: true })
+      ).toHaveAttribute("href", href);
   });
 
   test("every Work on show is listed in the order of the exhibition", async ({
@@ -1103,16 +1110,7 @@ test.describe("leaving the exhibition", () => {
     await page.goto("/exhibition/exit");
 
     await expect(worksOnShow(page).getByRole("listitem")).toHaveText([
-      "스톡스푼",
-      "줍줍",
-      "언제나가",
-      "심장",
-      "Todok",
-      "DUSK",
-      "핑퐁",
-      "분리수거 박사님",
-      "기프트허브",
-      "핏",
+      ...worksOf(content).map((work) => work.title.ko),
     ]);
   });
 
@@ -1122,17 +1120,13 @@ test.describe("leaving the exhibition", () => {
     await page.goto("/exhibition/exit");
 
     await expect(
-      page.getByRole("heading", { name: "기획 · 디자인 · 개발" })
-    ).toBeAttached();
-    await expect(page.getByText("유세헌", { exact: true })).toBeAttached();
-    await expect(
-      page.getByText("Next.js, React, Tailwind CSS, p5.js, Motion")
+      page.getByRole("heading", { name: content.exit.labels.design })
     ).toBeAttached();
     await expect(
-      page.getByText(
-        "Space Grotesk, 나눔스퀘어 네오, 스포카 한 산스 네오, 마루 부리, Casquare Code"
-      )
+      page.getByText(content.exit.designer, { exact: true })
     ).toBeAttached();
+    await expect(page.getByText(content.exit.tools)).toBeAttached();
+    await expect(page.getByText(content.exit.typefaces)).toBeAttached();
   });
 
   test("the credits roll up and stop on the farewell", async ({ page }) => {
@@ -1172,20 +1166,20 @@ test.describe("leaving the exhibition", () => {
     await startAgain(page).click();
 
     await expect(page).toHaveURL("/exhibition");
-    await expect(currentRoom(page)).toHaveText("입구");
+    await expect(currentRoom(page)).toHaveText(entryRoom);
     await page.goto("/exhibition/exit");
     await expect(seenWorks(page)).toHaveCount(0);
   });
 
   test("a Work opened by a shared link is listed", async ({ page }) => {
-    await page.goto("/works/simjang");
+    await page.goto(pathOf(sharedWork));
     // Leaving the Work page by its link proves the page is ready, so the Work is already recorded.
     await page.getByRole("link", { name: "전시장으로 돌아가기" }).click();
     await expect(page).toHaveURL("/exhibition");
     await page.goto("/exhibition/exit");
 
     await expect(
-      seenWorks(page).getByRole("link", { name: "심장" })
+      seenWorks(page).getByRole("link", { name: sharedWork.title.ko })
     ).toBeAttached();
   });
 
@@ -1195,7 +1189,7 @@ test.describe("leaving the exhibition", () => {
 
     await expect(page.locator("main")).not.toHaveCSS("position", "fixed");
     await expect(farewellHeading(page)).toBeVisible();
-    await expect(page.getByText("글꼴")).toBeVisible();
+    await expect(page.getByText(content.exit.labels.fonts)).toBeVisible();
   });
 
   test("opened by its address, the credits do not show static before they roll", async ({
@@ -1222,10 +1216,10 @@ test.describe("leaving the exhibition", () => {
         page.getByRole("heading", { name: "전시된 작품" })
       ).toBeVisible();
       await expect(farewellHeading(page)).toBeVisible();
-      await expect(page.getByRole("link", { name: "GitHub" })).toHaveAttribute(
-        "href",
-        "https://github.com/seheon99"
-      );
+      for (const { label, href } of content.exit.contacts)
+        await expect(
+          page.getByRole("link", { name: label, exact: true })
+        ).toHaveAttribute("href", href);
     });
   });
 
@@ -1234,13 +1228,13 @@ test.describe("leaving the exhibition", () => {
 
     test("a tap on the opening leads out", async ({ page }) => {
       await page.goto("/exhibition");
-      await expect(currentRoom(page)).toHaveText("입구");
+      await expect(currentRoom(page)).toHaveText(entryRoom);
 
       // From the entrance the opening sits below the bottom sheet, so a tap on the floor of its room
       // comes first. There the opening's mark is in view.
       await expect(async () => {
         await page.touchscreen.tap(150, 690);
-        await expect(currentRoom(page)).toHaveText("나가는 길", {
+        await expect(currentRoom(page)).toHaveText(exitRoom, {
           timeout: 1_000,
         });
       }).toPass({ timeout: 15_000 });
@@ -1276,7 +1270,7 @@ test.describe("the direct list", () => {
       await expect(page).toHaveURL(path);
       await expect(page.getByRole("heading", { level: 1 })).toContainText(ko);
       await page.goBack();
-      await expect(currentRoom(page)).toHaveText("입구");
+      await expect(currentRoom(page)).toHaveText(entryRoom);
     }
   }
 
@@ -1351,7 +1345,7 @@ test.describe("the direct list", () => {
       await page.goto("/exhibition");
       await listButton(page).tap();
       await page.setViewportSize({ width: 844, height: 600 });
-      for (const name of ["스톡스푼", "기계실"]) {
+      for (const name of [firstWork.title.ko, machineRoom.title.ko]) {
         await expect(
           list(page).getByRole("link", { name, exact: true })
         ).toBeInViewport({ ratio: 1 });
@@ -1407,8 +1401,10 @@ test.describe("the direct list", () => {
           await page.goto("/exhibition");
           if (name === "phone") await listButton(page).tap();
           await expectEveryLink(page);
-          await list(page).getByRole("link", { name: "기계실" }).click();
-          await expect(page).toHaveURL("/machine-room");
+          await list(page)
+            .getByRole("link", { name: machineRoom.title.ko })
+            .click();
+          await expect(page).toHaveURL(pathOf(machineRoom));
         });
       });
     });
@@ -1450,34 +1446,34 @@ test.describe("addresses", () => {
     await expectPrerendered(
       page,
       "/exhibition",
-      "전시장 평면도",
-      "평면도 위를 걸으며 유세헌의 작품을 만나는 전시장입니다."
+      content.floorPlan.title,
+      content.floorPlan.description
     );
-    await expect(page.getByText("평면도", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText(content.floorPlan.name, { exact: true })
+    ).toBeVisible();
   });
 
   for (const { ko, en, path } of pages) {
     test(`${path} is prerendered with its own title and description`, async ({
       page,
     }) => {
-      // The approved one-liner is the description of 스톡스푼; the other pages name themselves.
+      // The first Main Work has its own one-liner; the other pages name themselves.
       await expectPrerendered(
         page,
         path,
         ko,
-        path === "/works/stockspoon"
-          ? "AI와의 모의투자 대결로 매매 판단을 연습하는 서비스"
-          : new RegExp(ko)
+        path === pathOf(firstWork) ? firstWork.description : new RegExp(ko)
       );
       const heading = page.getByRole("heading", { level: 1 });
       await expect(heading).toContainText(ko);
       await expect(heading).toContainText(en);
-      // Only the sample pages say they are samples; 스톡스푼 is the approved text.
+      // Only the sample pages say they are samples.
       const sample = page.getByText(
         "견본: 이 페이지의 글과 그림은 실제 내용이 아닙니다.",
         { exact: true }
       );
-      if (path === "/works/stockspoon") {
+      if (path === pathOf(firstWork)) {
         await expect(sample).toHaveCount(0);
       } else {
         await expect(sample).toBeVisible();
