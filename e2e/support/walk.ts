@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
-import { firstWork } from "./content";
+import { firstWork, workTitleOf } from "./content";
 import { Exhibit, topicPath } from "../../src/entities/work";
 
 /** Holds the keys down. Like a real keyboard, a held key keeps repeating. */
@@ -43,15 +43,18 @@ export async function walkUntilVisible(
 export const prompt = (page: Page, name = firstWork.title.ko) =>
   page.getByRole("link", { name: `${name} 보기` });
 
-/** The card of an Exhibit, named by its heading. */
+/**
+ * The card of an Exhibit: named by its heading, and told apart from a card of another Work with the same heading
+ * by the Work's title, which the card shows at its top.
+ */
 export const card = (page: Page, exhibit: Exhibit) =>
-  page.getByRole("dialog", { name: exhibit.title.ko });
-
-/** An Exhibit's panel on the floor plan, named by its short name. */
-export const panel = (page: Page, exhibit: Exhibit) =>
-  page.locator("svg text", {
-    hasText: new RegExp(`^${exhibit.name}$`),
+  page.getByRole("dialog", { name: exhibit.title.ko }).filter({
+    has: page.getByText(workTitleOf(exhibit), { exact: true }),
   });
+
+/** An Exhibit's panel on the floor plan. The plan marks each panel with its Exhibit's id, which is unique. */
+export const panel = (page: Page, exhibit: Exhibit) =>
+  page.locator(`g[data-place="${exhibit.id}"]`);
 
 /** Teleports in front of the first Main Work first, so that the panels around it are in view. */
 export async function standAtWork(page: Page) {

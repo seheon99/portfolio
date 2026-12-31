@@ -1,7 +1,7 @@
 import path from "node:path";
 
 import { readContentFrom, worksOf } from "../../src/content/vault";
-import { topicPath } from "../../src/entities/work";
+import { topicPath, type Exhibit } from "../../src/entities/work";
 
 /*
  * What the tests expect comes from the content, read the same way the build reads it: the vault in `vault/`,
@@ -15,6 +15,15 @@ export const content = readContentFrom(
 export const rooms = content.floorPlan.rooms;
 export const machineRoom = content.machineRoom;
 export const [firstWork] = content.mainWorks;
+
+/** The Korean title of the Work that holds an Exhibit. Two Works may share an Exhibit name, so names do not tell them apart. */
+export function workTitleOf(exhibit: Exhibit): string {
+  const owner = [...worksOf(content), machineRoom].find((topic) =>
+    topic.exhibits.some(({ id }) => id === exhibit.id)
+  );
+  if (!owner) throw new Error(`no Work holds the Exhibit ${exhibit.id}`);
+  return owner.title.ko;
+}
 
 /** Every page of the exhibition, in the order of the direct list. */
 export const pages = [...worksOf(content), machineRoom].map((topic) => ({

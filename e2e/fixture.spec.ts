@@ -69,10 +69,12 @@ test.describe("the made-up exhibition", () => {
     await expect(
       page.locator("svg text", { hasText: rooms.subWorks })
     ).toHaveCount(1);
-    for (const exhibit of allExhibits)
-      await expect(
-        page.locator("svg text", { hasText: new RegExp(`^${exhibit.name}$`) })
-      ).toHaveCount(1);
+    // Each panel is found by its Exhibit's id, since two Exhibits may share a name.
+    for (const exhibit of allExhibits) {
+      const panelOf = page.locator(`g[data-place="${exhibit.id}"]`);
+      await expect(panelOf).toHaveCount(1);
+      await expect(panelOf.locator("text")).toHaveText(exhibit.name);
+    }
   });
 
   test("the key figure of the turning room is drawn on the floor plan", async ({
@@ -334,18 +336,30 @@ test.describe("the made-up exhibition's Exhibits and Galleries", () => {
     // Along the route, a click at each step brings the visitor on, the camera following, until `room` is reached.
     const walkRouteTo = async (room: string) => {
       const points = plan.route;
-      const lengths = points.slice(1).map((p, i) => Math.hypot(p.x - points[i].x, p.y - points[i].y));
+      const lengths = points
+        .slice(1)
+        .map((p, i) => Math.hypot(p.x - points[i].x, p.y - points[i].y));
       const total = lengths.reduce((sum, length) => sum + length, 0);
       for (let step = 1; step <= 120; step++) {
-        if (!page.url().endsWith("/exhibition")) throw new Error(`left the plan at step ${step}: ${page.url()}`);
-        if ((await currentRoom(page).textContent({ timeout: 1_000 }).catch(() => "")) === room) return;
+        if (!page.url().endsWith("/exhibition"))
+          throw new Error(`left the plan at step ${step}: ${page.url()}`);
+        if (
+          (await currentRoom(page)
+            .textContent({ timeout: 1_000 })
+            .catch(() => "")) === room
+        )
+          return;
         let along = (step / 120) * total;
         let i = 0;
-        while (along > lengths[i] && i < lengths.length - 1) along -= lengths[i++];
+        while (along > lengths[i] && i < lengths.length - 1)
+          along -= lengths[i++];
         const t = lengths[i] === 0 ? 0 : along / lengths[i];
         const from = points[i];
         const to = points[i + 1];
-        const at = { x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t };
+        const at = {
+          x: from.x + (to.x - from.x) * t,
+          y: from.y + (to.y - from.y) * t,
+        };
         // A click on a drawing, or on the link of a Work's drawing, opens it, so such a point is passed over.
         if (await onDrawing(page, at)) continue;
         await clickPlan(page, at);
@@ -360,14 +374,58 @@ test.describe("the made-up exhibition's Exhibits and Galleries", () => {
       "rgb(212, 255, 58)",
     ];
     for (const [i, work] of Array.from(content.mainWorks.entries())) {
-      const front = plan.workPlaces.find((place) => place.workId === work.id)!
-        .front;
+      const front = plan.workPlaces.find(
+        (place) => place.workId === work.id
+      )!.front;
       await walkRouteTo(work.room);
       await teleportTo(page, front, work.room);
       await expect(prompt(page, work.title.ko)).toHaveCSS(
         "background-color",
         accents[i]
       );
+    }
+  });
+  test("two Exhibits with one name each open their own Work's card", async ({
+    browser,
+  }) => {
+    // Found from the content, so the test names no Work or Exhibit: the Exhibits that share the first shared name.
+    const placed = content.mainWorks.flatMap((work) =>
+      work.exhibits.map((exhibit) => ({ work, exhibit }))
+    );
+    const shared = placed.find(({ work, exhibit }) =>
+      placed.some(
+        (other) => other.exhibit.name === exhibit.name && other.work !== work
+      )
+    );
+    expect(
+      shared,
+      "the made-up exhibition has a name that two Works share"
+    ).toBeDefined();
+    const sameName = placed.filter(
+      ({ exhibit }) => exhibit.name === shared!.exhibit.name
+    );
+
+    // Each Exhibit gets a session of its own: the visitor's place is kept for a session, so one Exhibit's walk
+    // would otherwise start the next one. The viewport is wide enough that the plan's east-most Exhibit fronts
+    // (past x 1440) are on screen for clickPlan.
+    for (const { work, exhibit } of sameName) {
+      const page = await browser.newPage({
+        reducedMotion: "reduce",
+        viewport: { width: 2400, height: 1400 },
+      });
+      await page.goto("/exhibition");
+      // A new session starts at the entrance, which also shows the plan has loaded.
+      await expect(currentRoom(page)).toHaveText(rooms.entrance);
+      await teleportTo(page, exhibitFront(exhibit), work.room);
+      await expect(card(page, exhibit)).toBeVisible();
+      await expect(dialogs(page)).toHaveCount(1);
+
+      await page.keyboard.press("Escape");
+      await expect(card(page, exhibit)).toBeHidden();
+      await panel(page, exhibit).click();
+      await expect(card(page, exhibit)).toBeVisible();
+      await expect(dialogs(page)).toHaveCount(1);
+      await page.context().close();
     }
   });
 });
