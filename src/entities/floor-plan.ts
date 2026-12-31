@@ -156,6 +156,8 @@ const FRONT_MARGIN = 20;
 const TURN_INSET = 300;
 /** Where a room's summary and key figure start, from the room's west wall. */
 const TEXT_INSET = 60;
+/** A south room's summary stands this far below the machine room's south wall, the row line that runs across the whole plan. */
+const SOUTH_SUMMARY_BELOW_RULE = 30;
 /** How far a card stands from the route, so that walking the route never opens it. */
 const CARD_CLEARANCE = 60;
 /** Between a card and the front where the visitor stands to look at it. */
@@ -562,7 +564,10 @@ export function floorPlanOf({
     ],
     summaries: mainRooms.map(({ work, room, north }) => ({
       workId: work.id,
-      at: { x: room.x + TEXT_INSET, y: north ? NA + 184 : SA - 70 },
+      at: {
+        x: room.x + TEXT_INSET,
+        y: north ? NA + 184 : machineRoomSouth + SOUTH_SUMMARY_BELOW_RULE,
+      },
     })),
     keyFigures: mainRooms.map(({ work, room, north }) => ({
       workId: work.id,
