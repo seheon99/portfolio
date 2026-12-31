@@ -1218,14 +1218,25 @@ test.describe("the direct list", () => {
   }
 });
 
-/** Presses Tab until the control has the focus, as a keyboard user would. */
+/**
+ * Presses Tab until the control has the focus, as a keyboard user would. One round of Tab stops reaches every
+ * control, so the limit is the number of focusable elements on the page, and more content never breaks it.
+ */
 async function tabTo(page: Page, control: Locator) {
   await expect(control).toBeVisible();
-  for (let presses = 0; presses < 30; presses++) {
+  const stops = await page.evaluate(
+    () =>
+      document.querySelectorAll(
+        "a[href], button, input, select, textarea, iframe, [tabindex], [contenteditable]"
+      ).length
+  );
+  for (let presses = 0; presses <= stops; presses++) {
     if (await control.evaluate((el) => el === document.activeElement)) return;
     await page.keyboard.press("Tab");
   }
-  throw new Error("The control cannot be reached with Tab.");
+  throw new Error(
+    `The control cannot be reached with Tab, in ${stops} presses over the page's focusable elements.`
+  );
 }
 
 test.describe("addresses", () => {
