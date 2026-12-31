@@ -33,3 +33,9 @@ title: 배의 일지 | Ship log
 title: 닻의 무게 | Weight of the anchor
 
 가상의 전시물 설명입니다.
+
+### 빛의 기록
+
+title: 빛의 기록 | A record of light
+
+가상의 전시물 설명입니다.
